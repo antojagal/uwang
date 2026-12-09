@@ -566,7 +566,8 @@ html, body {
   padding: 0;
   z-index: 90;
 }
-.uwang-modal-backdrop.open {
+.uwang-modal-backdrop.open,
+.uwang-modal-backdrop.active {
   display: flex;
 }
 .uwang-modal-card {
@@ -807,4 +808,13 @@ body.dark-notebook .uwang-pinned-header {
   align-items: center;
   justify-content: center;
   line-height: 1;
+}
+
+
+/* Strict lock: hide app shell completely until approved & unlocked */
+body.uwang-locked .app-shell,
+body.uwang-locked .mobile-floating-nav,
+body.uwang-locked .crab-scroll-track,
+body.uwang-locked .scroll-top-btn {
+  display: none !important;
 }
