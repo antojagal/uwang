@@ -52,24 +52,50 @@
 
   <!-- PIN 5-Digit + Biometric + Google Cloud Lock Screen (Default: 12345) -->
   <div id="pinOverlay" class="pin-overlay">
-    <div class="sketch-card" style="padding:22px 20px; width:100%; max-width:360px; text-align:center;">
-      <div id="pinMascot" style="display:inline-block; margin-bottom:2px;"></div>
-      <h2 class="font-hand" style="margin:2px 0; font-size:1.65rem;">Buka Buku Uwang</h2>
-      <p style="margin:0 0 12px; font-size:0.86rem; color:var(--ink-muted);">Masukkan 5 digit PIN (Default: <strong>12345</strong>)</p>
-      <div id="pinDots" style="display:flex; justify-content:center; gap:12px; margin-bottom:14px;">
-        <span class="pin-dot"></span><span class="pin-dot"></span><span class="pin-dot"></span><span class="pin-dot"></span><span class="pin-dot"></span>
+    <div class="sketch-card" style="padding:22px 20px; width:100%; max-width:365px; text-align:center;">
+      <div id="pinMascot" style="display:inline-block; margin-bottom:4px;"></div>
+
+      <!-- Mode A: Selamat Datang / Login Google -->
+      <div id="authWelcomeBox">
+        <h2 class="font-hand" style="margin:2px 0; font-size:1.75rem;">Uwang Harianku</h2>
+        <p style="margin:0 0 14px; font-size:0.88rem; color:var(--ink-muted);">Masuk dengan akun Google terdaftar untuk membuka buku catatan keuangan pribadi Anda.</p>
+        <div style="display:grid; gap:9px;">
+          <button id="btnWelcomeGoogleLogin" class="sketch-btn sketch-btn-primary" style="width:100%; font-size:0.98rem;">Masuk dengan Google</button>
+          <button id="btnPreviewBypass" class="sketch-btn" style="width:100%; font-size:0.86rem; display:none;">Masuk Mode Pratinjau (Khusus Canvas)</button>
+        </div>
       </div>
-      <div class="pin-pad">
-        <button class="pin-key" data-key="1">1</button><button class="pin-key" data-key="2">2</button><button class="pin-key" data-key="3">3</button>
-        <button class="pin-key" data-key="4">4</button><button class="pin-key" data-key="5">5</button><button class="pin-key" data-key="6">6</button>
-        <button class="pin-key" data-key="7">7</button><button class="pin-key" data-key="8">8</button><button class="pin-key" data-key="9">9</button>
-        <button class="pin-key" data-key="clear" style="font-size:1rem;">C</button><button class="pin-key" data-key="0">0</button><button class="pin-key" data-key="back">⌫</button>
+
+      <!-- Mode B: Menunggu Persetujuan Admin / Akses Terbatas -->
+      <div id="authPendingBox" style="display:none;">
+        <h2 id="pendingStatusTitle" class="font-hand" style="margin:2px 0; font-size:1.55rem;">Menunggu Persetujuan</h2>
+        <p id="pendingUserInfo" style="margin:0 0 14px; font-size:0.86rem; color:var(--ink-muted);"></p>
+        <div style="display:grid; gap:9px;">
+          <a id="btnRequestWhatsApp" href="#" target="_blank" rel="noopener" class="sketch-btn sketch-btn-primary" style="width:100%; font-size:0.94rem; text-decoration:none;">Ajukan Akses via WhatsApp Admin</a>
+          <button id="btnRecheckAccess" class="sketch-btn" style="width:100%; font-size:0.9rem;">Cek Status Persetujuan</button>
+          <button id="btnPendingSignOut" class="sketch-btn sketch-btn-danger" style="width:100%; font-size:0.88rem;">Keluar / Ganti Akun</button>
+        </div>
       </div>
-      <div style="display:grid; gap:8px; margin-top:14px;">
-        <button id="btnBiometricLogin" class="sketch-btn sketch-btn-primary" style="width:100%; font-size:0.96rem;">Masuk dengan Sidik Jari / Wajah</button>
-        <button id="btnPinGoogleLogin" class="sketch-btn" style="width:100%; font-size:0.94rem;">Masuk dengan Google (Cloud Backup)</button>
+
+      <!-- Mode C: Kunci PIN (Hanya tampil jika PIN diaktifkan di Pengaturan) -->
+      <div id="authPinBox" style="display:none;">
+        <h2 class="font-hand" style="margin:2px 0; font-size:1.65rem;">Buka Buku Uwang</h2>
+        <p style="margin:0 0 12px; font-size:0.86rem; color:var(--ink-muted);">Masukkan 6 digit PIN keamanan Anda</p>
+        <div id="pinDots" style="display:flex; justify-content:center; gap:12px; margin-bottom:14px;">
+          <span class="pin-dot"></span><span class="pin-dot"></span><span class="pin-dot"></span><span class="pin-dot"></span><span class="pin-dot"></span><span class="pin-dot"></span>
+        </div>
+        <div class="pin-pad">
+          <button class="pin-key" data-key="1">1</button><button class="pin-key" data-key="2">2</button><button class="pin-key" data-key="3">3</button>
+          <button class="pin-key" data-key="4">4</button><button class="pin-key" data-key="5">5</button><button class="pin-key" data-key="6">6</button>
+          <button class="pin-key" data-key="7">7</button><button class="pin-key" data-key="8">8</button><button class="pin-key" data-key="9">9</button>
+          <button class="pin-key" data-key="clear" style="font-size:1rem;">C</button><button class="pin-key" data-key="0">0</button><button class="pin-key" data-key="back">⌫</button>
+        </div>
+        <div style="display:grid; gap:8px; margin-top:14px;">
+          <button id="btnBiometricLogin" class="sketch-btn sketch-btn-primary" style="width:100%; font-size:0.96rem;">Masuk dengan Sidik Jari / Wajah</button>
+          <button id="btnForgotPin" class="sketch-btn" style="width:100%; font-size:0.86rem; min-height:38px;">Lupa PIN? Reset via Email Google</button>
+        </div>
       </div>
-      <div style="margin-top:10px; font-size:0.75rem; color:var(--ink-muted);">v1.0.0 &bull; &copy; 2026 Uwang</div>
+
+      <div style="margin-top:12px; font-size:0.75rem; color:var(--ink-muted);">v1.1.0 &bull; &copy; 2026 Uwang Harianku</div>
     </div>
   </div>
 
@@ -80,7 +106,7 @@
         <div class="font-hand sidebar-brand-text" style="font-size:1.85rem; font-weight:900; margin-top:2px;">Uwang.</div>
       </div>
       <nav id="desktopNav" style="flex:1; width:100%;"></nav>
-      <div class="sidebar-version-text" style="font-size:0.76rem; color:var(--ink-muted); text-align:center; padding-top:10px; border-top:1.5px dashed var(--line-color);">v1.0.0 &bull; &copy; 2026 Uwang</div>
+      <div class="sidebar-version-text" style="font-size:0.76rem; color:var(--ink-muted); text-align:center; padding-top:10px; border-top:1.5px dashed var(--line-color);">v1.1.0 &bull; &copy; 2026 Uwang Harianku</div>
     </aside>
 
     <main class="main-workspace">

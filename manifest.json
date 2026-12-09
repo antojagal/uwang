@@ -1,5 +1,5 @@
 {
-  "name": "Uwang — Buku Catatan Keuangan",
+  "name": "Uwang — Uwang Harianku",
   "short_name": "Uwang",
   "description": "Aplikasi PWA pencatatan keuangan pribadi bertema buku tulis hand-drawn dengan maskot Tuan Krabs, offline-first IndexedDB, dan sync Google Drive.",
   "start_url": "./index.html",
@@ -27,5 +27,6 @@
       "sizes": "any",
       "type": "image/svg+xml"
     }
-  ]
+  ],
+  "version": "1.1.0"
 }
