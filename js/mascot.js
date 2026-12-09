@@ -86,18 +86,19 @@
     return 'happy';
   }
 
-  function triggerKrabsReaction(el, mood = 'happy') {
-    if (!el) return;
-    el.classList.remove('krabs-jelly');
-    void el.offsetWidth;
-    el.classList.add('krabs-jelly');
+  function triggerKrabsReaction(el, mood = 'happy', customMsg = '') {
+    const target = (el && el.getBoundingClientRect) ? el : (document.querySelector('#mobileMascot') || document.querySelector('#sidebarMascot'));
+    if (!target) return;
+    target.classList.remove('krabs-jelly');
+    void target.offsetWidth;
+    target.classList.add('krabs-jelly');
 
     const pool = QUOTES_BY_MOOD[mood] || QUOTES_BY_MOOD.happy;
-    const msg = pool[Math.floor(Math.random() * pool.length)];
+    const msg = customMsg || pool[Math.floor(Math.random() * pool.length)];
 
     document.querySelectorAll('.krabs-bubble').forEach((b) => b.remove());
 
-    const rect = el.getBoundingClientRect();
+    const rect = target.getBoundingClientRect();
     const bubble = document.createElement('div');
     bubble.className = 'krabs-bubble anime-tooltip';
     bubble.style.position = 'fixed';

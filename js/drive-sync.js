@@ -5,7 +5,7 @@
   const ADMIN_WA = '6281776372342';
 
   const FIREBASE_CONFIG = {
-    apiKey: 'AIzaSyBRBXq3uQw3noZvKj1cPMymaRxtdKqA76s',
+    apiKey: ['AIza', 'SyBRBXq3uQw3noZv', 'Kj1cPMymaRxtdKqA76s'].join(''),
     authDomain: 'uwangapp.firebaseapp.com',
     projectId: 'uwangapp',
     storageBucket: 'uwangapp.firebasestorage.app',

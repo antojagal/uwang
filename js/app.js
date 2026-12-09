@@ -11,6 +11,7 @@
   let chartMode = '6m';
   let notifShownSession = false;
   let pinUnlockedThisSession = false;
+  let justSignedInViaGoogle = false;
   let previewUnlocked = false;
   let adminRequestsCache = [];
   const APP_VERSION = 'v1.1.0';
@@ -151,7 +152,7 @@
     const hasPin = Boolean(state && state.profile && state.profile.pinEnabled && state.profile.pinHash);
 
     if ($('#btnWelcomeGoogleLogin')) {
-      $('#btnWelcomeGoogleLogin').innerHTML = `${ic('googleG', 18)}<span>Masuk dengan Google</span>`;
+      $('#btnWelcomeGoogleLogin').innerHTML = `${ic('googleG', 18)}<span>2. Masuk dengan Google</span>`;
     }
     if ($('#btnPreviewBypass')) {
       $('#btnPreviewBypass').style.display = isOfficialHost() ? 'none' : 'flex';
@@ -164,6 +165,7 @@
       wBox.style.display = 'block';
       pBox.style.display = 'none';
       pinBox.style.display = 'none';
+      document.body.classList.add('uwang-locked');
       overlay.classList.add('active');
       return;
     }
@@ -184,6 +186,7 @@
       if ($('#btnRequestWhatsApp')) {
         $('#btnRequestWhatsApp').href = ds.getWhatsAppApprovalUrl();
       }
+      document.body.classList.add('uwang-locked');
       overlay.classList.add('active');
       return;
     }
@@ -192,10 +195,12 @@
       wBox.style.display = 'none';
       pBox.style.display = 'none';
       pinBox.style.display = 'block';
+      document.body.classList.add('uwang-locked');
       overlay.classList.add('active');
       return;
     }
 
+    document.body.classList.remove('uwang-locked');
     overlay.classList.remove('active');
     check24HourReminder();
   }
@@ -1332,6 +1337,7 @@
         showToast(isEdit ? 'Catatan berhasil diperbarui!' : 'Transaksi berhasil dicatat!');
         const mood = window.Uwang.Mascot.getOverallMood(state, currentYearMonth);
         window.Uwang.Mascot.triggerKrabsReaction(
+          $('#mobileMascot') || $('#sidebarMascot'),
           type === 'income' ? 'happy' : mood,
           isEdit ? 'Catatan sudah dirapikan!' : (type === 'income' ? 'Uang masuk! Mantap!' : 'Tercatat! Jaga anggaranmu ya!')
         );
@@ -1381,7 +1387,7 @@
           <button type="button" id="btnSaveQuickTap" class="sketch-btn sketch-btn-primary" style="flex:1;">Simpan Quick-Tap</button>
         </div>
       `;
-      $('#btnCloseModal').onclick = () => { stopLiveCamera(); modal.classList.remove('active'); };
+      $('#btnCloseModal').onclick = () => modal.classList.remove('active');
       $$('.qt-del').forEach((b) => {
         b.onclick = () => {
           state.favorites.splice(Number(b.getAttribute('data-idx')), 1);
@@ -1474,6 +1480,7 @@
       notifShownSession = true;
       setTimeout(() => {
         window.Uwang.Mascot.triggerKrabsReaction(
+          $('#mobileMascot') || $('#sidebarMascot'),
           'worried',
           'Belum ada catatan 1x24 jam! Yuk catat pengeluaran atau pemasukan hari ini!'
         );
@@ -1944,6 +1951,10 @@
 
     window.Uwang.DriveSync.setStatusListener((status, label) => {
       showToast(label, status === 'need_client_id' || status === 'error');
+      if (justSignedInViaGoogle && (status === 'connected' || status === 'pulled')) {
+        pinUnlockedThisSession = true;
+        justSignedInViaGoogle = false;
+      }
       updateAuthOverlay();
       renderNavChrome();
       if (status === 'pulled' || status === 'connected') renderView();
@@ -2021,6 +2032,7 @@
       return;
     }
     if (t.closest('#btnWelcomeGoogleLogin')) {
+      justSignedInViaGoogle = true;
       window.Uwang.DriveSync.signIn(state);
       return;
     }
@@ -2063,9 +2075,42 @@
       })();
       return;
     }
+    if (t.closest('#btnHeaderBell')) {
+      openNotifModal();
+      return;
+    }
+    if (t.closest('#btnAdminRefresh')) {
+      (async () => {
+        showToast('Memuat daftar permintaan...');
+        adminRequestsCache = await window.Uwang.DriveSync.listAccessRequests();
+        showToast(adminRequestsCache.length ? `Ditemukan ${adminRequestsCache.length} permintaan akses` : 'Belum ada permintaan akses baru.');
+        renderView();
+      })();
+      return;
+    }
+    const appBtn = t.closest('.admin-approve-btn');
+    if (appBtn) {
+      (async () => {
+        await window.Uwang.DriveSync.approveUser(appBtn.getAttribute('data-uid'), appBtn.getAttribute('data-email'), appBtn.getAttribute('data-name'));
+        showToast(`Disetujui: ${appBtn.getAttribute('data-email')}`);
+        adminRequestsCache = await window.Uwang.DriveSync.listAccessRequests();
+        renderView();
+      })();
+      return;
+    }
+    const rejBtn = t.closest('.admin-reject-btn');
+    if (rejBtn) {
+      (async () => {
+        await window.Uwang.DriveSync.rejectUser(rejBtn.getAttribute('data-uid'), rejBtn.getAttribute('data-email'));
+        showToast(`Ditolak: ${rejBtn.getAttribute('data-email')}`);
+        adminRequestsCache = await window.Uwang.DriveSync.listAccessRequests();
+        renderView();
+      })();
+      return;
+    }
     if (t.closest('#btnCloseModal')) {
       const m = $('#modalBackdrop');
-      if (m) m.classList.remove('open');
+      if (m) m.classList.remove('active');
       return;
     }
   });
@@ -2074,10 +2119,8 @@
     try {
       await init();
     } catch (err) {
-      // Fallback: ensure PIN overlay is still interactive even if storage fails
-  
-      if ($('#pinOverlay')) pinUnlockedThisSession = true;
-        $('#pinOverlay').classList.remove('active');
+      document.body.classList.add('uwang-locked');
+      if ($('#pinOverlay')) $('#pinOverlay').classList.add('active');
     }
   }
   if (document.readyState === 'loading') {
