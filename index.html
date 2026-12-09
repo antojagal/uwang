@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Uwang — Buku Catatan Keuangan</title>
+  <meta name="theme-color" content="#FFE64D" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;700&family=Patrick+Hand&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./css/theme.css" />
+  <link rel="stylesheet" href="./css/animations.css" />
+  <script>
+    (function hydrateBeforeRender() {
+      try {
+        var raw = localStorage.getItem('uwang_fallback_state');
+        if (raw) {
+          var s = JSON.parse(raw);
+          if (s && s.profile && s.profile.darkMode) {
+            document.addEventListener('DOMContentLoaded', function () {
+              document.body.classList.add('dark-notebook');
+            });
+          }
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script defer src="./js/db.js"></script>
+  <script defer src="./js/drive-sync.js"></script>
+  <script defer src="./js/finance.js"></script>
+  <script defer src="./js/mascot.js"></script>
+  <script defer src="./js/export.js"></script>
+  <script defer src="./js/app.js"></script>
+</head>
+<body>
+  <!-- Custom Crab Claw + Gold Coin Scrollbar Indicator -->
+  <div class="crab-scroll-track" aria-hidden="true">
+    <div class="crab-scroll-rail"></div>
+    <div class="crab-scroll-thumb" id="crabScrollThumb"></div>
+  </div>
+
+  <!-- PIN 5-Digit Lock Screen (Default: 12345) -->
+  <div id="pinOverlay" class="pin-overlay">
+    <div class="sketch-card" style="padding:26px; width:100%; max-width:340px; text-align:center;">
+      <div id="pinMascot" style="display:inline-block; margin-bottom:4px;"></div>
+      <h2 class="font-hand" style="margin:4px 0; font-size:1.7rem;">Buka Buku Uwang</h2>
+      <p style="margin:0 0 16px; font-size:0.88rem; color:var(--ink-muted);">Masukkan 5 digit PIN (Default: <strong>12345</strong>)</p>
+      <div id="pinDots" style="display:flex; justify-content:center; gap:12px; margin-bottom:20px;">
+        <span class="pin-dot"></span><span class="pin-dot"></span><span class="pin-dot"></span><span class="pin-dot"></span><span class="pin-dot"></span>
+      </div>
+      <div class="pin-pad">
+        <button class="pin-key" data-key="1">1</button><button class="pin-key" data-key="2">2</button><button class="pin-key" data-key="3">3</button>
+        <button class="pin-key" data-key="4">4</button><button class="pin-key" data-key="5">5</button><button class="pin-key" data-key="6">6</button>
+        <button class="pin-key" data-key="7">7</button><button class="pin-key" data-key="8">8</button><button class="pin-key" data-key="9">9</button>
+        <button class="pin-key" data-key="clear" style="font-size:1rem;">C</button><button class="pin-key" data-key="0">0</button><button class="pin-key" data-key="back">⌫</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="app-shell">
+    <aside class="desktop-sidebar" style="background:transparent; border-right:2px solid var(--ink);">
+      <div style="text-align:center; margin-bottom:18px; padding-top:4px;">
+        <div id="sidebarMascot" class="mascot-tap-target" style="cursor:pointer; display:inline-block;"></div>
+        <div class="font-hand" style="font-size:1.85rem; font-weight:900; margin-top:2px;">Uwang.</div>
+      </div>
+      <nav id="desktopNav" style="flex:1;"></nav>
+      <div style="font-size:0.76rem; color:var(--ink-muted); text-align:center; padding-top:10px; border-top:1.5px dashed var(--line-color);">v1.0.0 &bull; &copy; 2026 Uwang</div>
+    </aside>
+
+    <main class="main-workspace">
+      <div id="pwaInstallBanner" class="sketch-card" style="display:none; padding:10px 16px; margin-bottom:14px; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; background:var(--stabilo-soft);">
+        <div style="display:flex; align-items:center; gap:10px;">
+          <div id="pwaBannerIcon"></div>
+          <div>
+            <strong class="font-hand" style="font-size:1.1rem;">Pasang Uwang sebagai Aplikasi!</strong>
+            <div id="pwaInstallDesc" style="font-size:0.84rem;">Akses cepat dari layar utama tanpa file .APK.</div>
+          </div>
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button id="btnInstallPWA" class="sketch-btn sketch-btn-primary" style="padding:6px 12px; font-size:0.95rem;">Install Aplikasi Uwang</button>
+          <button id="btnDismissPWA" class="sketch-btn" style="padding:6px 10px; font-size:0.85rem;">Tutup</button>
+        </div>
+      </div>
+
+      <header style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:16px;">
+        <div style="display:flex; align-items:center; gap:10px;">
+          <div id="mobileMascot" class="mascot-tap-target" style="cursor:pointer;"></div>
+          <div>
+            <h1 id="headerGreeting" class="font-hand" style="margin:0; font-size:1.65rem; font-weight:900;">Halo, Sobat Uwang!</h1>
+            <div id="headerDate" style="font-size:0.82rem; color:var(--ink-muted);"></div>
+          </div>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <div style="position:relative; display:none;" id="headerSearchWrap">
+            <input id="headerSearchInput" class="sketch-input" style="min-height:36px; padding:5px 12px 5px 32px; width:190px; font-size:0.86rem;" placeholder="Search..." />
+            <span id="headerSearchIcon" style="position:absolute; left:10px; top:50%; transform:translateY(-50%); pointer-events:none; opacity:0.65;"></span>
+          </div>
+          <button id="btnHeaderBell" class="sketch-btn" style="padding:6px 9px; min-height:36px;" aria-label="Notifikasi"></button>
+          <button id="driveBadge" class="sketch-btn" style="padding:5px 12px; min-height:36px; font-size:0.88rem; background:#D8F3DC; color:#1B4332;">Masuk Google</button>
+        </div>
+      </header>
+
+      <div id="appContent"></div>
+    </main>
+  </div>
+
+  <nav id="mobileFloatingNav" class="mobile-floating-nav" aria-label="Navigasi Utama"></nav>
+  <button id="btnScrollTop" class="scroll-top-btn" aria-label="Kembali ke atas">↑</button>
+
+  <div id="modalBackdrop" class="uwang-modal-backdrop">
+    <div id="modalBody" class="sketch-card uwang-modal-card"></div>
+  </div>
+</body>
+</html>

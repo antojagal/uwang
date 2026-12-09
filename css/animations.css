@@ -1,0 +1,267 @@
+/* 1. Primary Button: Squash & Stretch + Diagonal Slash Impact */
+@keyframes animeSquashStretch {
+  0% { transform: scale(1, 1); }
+  25% { transform: scale(1.14, 0.82); }
+  55% { transform: scale(0.92, 1.1); }
+  80% { transform: scale(1.04, 0.97); }
+  100% { transform: scale(1, 1); }
+}
+.anim-squash {
+  animation: animeSquashStretch 0.42s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes slashSweep {
+  0% { transform: translate(-40%, -40%) rotate(-30deg) scaleX(0.2); opacity: 0.95; }
+  50% { transform: translate(10%, 10%) rotate(-30deg) scaleX(1.25); opacity: 1; }
+  100% { transform: translate(60%, 60%) rotate(-30deg) scaleX(0.1); opacity: 0; }
+}
+.fx-slash-line {
+  position: fixed;
+  width: 140px;
+  height: 7px;
+  background: linear-gradient(90deg, transparent, #FFE64D, #FFFFFF, #FFE64D, transparent);
+  border: 1.5px solid #1E1E24;
+  border-radius: 99px;
+  pointer-events: none;
+  z-index: 200;
+  animation: slashSweep 0.36s ease-out forwards;
+}
+
+@keyframes comicSfxPop {
+  0% { transform: scale(0.4) rotate(-12deg) translateY(8px); opacity: 0; }
+  35% { transform: scale(1.2) rotate(-6deg) translateY(-10px); opacity: 1; }
+  100% { transform: scale(0.95) rotate(-4deg) translateY(-28px); opacity: 0; }
+}
+.fx-comic-sfx {
+  position: fixed;
+  font-family: var(--font-hand);
+  font-weight: 900;
+  font-size: 1.25rem;
+  color: #1E1E24;
+  background: #FFE64D;
+  border: 2px solid #1E1E24;
+  padding: 2px 10px;
+  border-radius: 10px;
+  box-shadow: 2px 2px 0 #1E1E24;
+  pointer-events: none;
+  z-index: 210;
+  animation: comicSfxPop 0.72s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* 2. Switch Toggle Smear */
+.sketch-switch.smearing .sketch-knob {
+  width: 34px !important;
+}
+
+/* 3. Slider Elastic + Speed Lines + MAX Badge */
+@keyframes maxBadgePop {
+  0% { transform: scale(0) rotate(-15deg); }
+  65% { transform: scale(1.22) rotate(8deg); }
+  100% { transform: scale(1) rotate(5deg); }
+}
+.badge-max-anime {
+  display: inline-block;
+  background: #E63946;
+  color: #FFE64D;
+  border: 2px solid #1E1E24;
+  font-family: var(--font-hand);
+  font-weight: 900;
+  font-size: 0.75rem;
+  padding: 1px 7px;
+  border-radius: 8px;
+  box-shadow: 2px 2px 0 #1E1E24;
+  animation: maxBadgePop 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* 4. Checkbox / Category Brush Stroke + Ink Splatter */
+@keyframes brushCheckDraw {
+  from { stroke-dashoffset: 36; }
+  to { stroke-dashoffset: 0; }
+}
+.brush-check-path {
+  stroke-dasharray: 36;
+  stroke-dashoffset: 0;
+  animation: brushCheckDraw 0.28s ease-out;
+}
+
+/* 5. Staggered Pop + 4-point Sparkle */
+@keyframes cardPopIn {
+  0% { opacity: 0; transform: scale(0.92) translateY(10px); }
+  70% { opacity: 1; transform: scale(1.02) translateY(-2px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+.anim-stagger-pop {
+  animation: cardPopIn 0.38s cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+}
+
+/* 6. Surge Loading + Smoke Puff */
+@keyframes smokePuffRise {
+  0% { transform: scale(0.4) translate(0, 0); opacity: 0.9; }
+  100% { transform: scale(1.4) translate(12px, -16px); opacity: 0; }
+}
+.fx-smoke-puff {
+  position: absolute;
+  right: -6px;
+  top: -10px;
+  font-size: 0.95rem;
+  pointer-events: none;
+  animation: smokePuffRise 0.65s ease-out forwards;
+}
+
+/* 7. Top Toast Drop-in Impact + Micro Screen Shake */
+@keyframes toastDropImpact {
+  0% { transform: translate(-50%, -80px) scale(0.9); opacity: 0; }
+  65% { transform: translate(-50%, 6px) scale(1.03); opacity: 1; }
+  100% { transform: translate(-50%, 0) scale(1); opacity: 1; }
+}
+.uwang-toast {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 250;
+  background: var(--paper-elevated);
+  color: var(--ink);
+  border: var(--border-sketch);
+  border-radius: 14px;
+  box-shadow: var(--shadow-offset);
+  padding: 10px 18px;
+  font-family: var(--font-hand);
+  font-size: 1.05rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  animation: toastDropImpact 0.38s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes microScreenShake {
+  0%, 100% { transform: translate(0, 0); }
+  25% { transform: translate(-3px, 2px); }
+  50% { transform: translate(3px, -2px); }
+  75% { transform: translate(-2px, 1px); }
+}
+body.screen-shake {
+  animation: microScreenShake 0.24s ease-in-out;
+}
+
+/* 8. Tooltip Elastic Pop + Emote Lines */
+@keyframes tooltipElastic {
+  0% { transform: scale(0.6) translateY(6px); opacity: 0; }
+  70% { transform: scale(1.08) translateY(-2px); opacity: 1; }
+  100% { transform: scale(1) translateY(0); opacity: 1; }
+}
+.anime-tooltip {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--stabilo);
+  color: #1E1E24;
+  border: 2px solid #1E1E24;
+  border-radius: 12px;
+  padding: 6px 12px;
+  font-family: var(--font-hand);
+  font-size: 0.9rem;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: 2px 2px 0 #1E1E24;
+  z-index: 80;
+  animation: tooltipElastic 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* 9. Skeleton Shimmer (Diagonal Yellow-Cream Stabilo) */
+@keyframes stabiloShimmer {
+  0% { background-position: -220px 0; }
+  100% { background-position: 220px 0; }
+}
+.sketch-skeleton {
+  height: 44px;
+  border-radius: 12px;
+  border: 2px dashed var(--ink);
+  background: linear-gradient(
+    115deg,
+    var(--paper-card) 25%,
+    rgba(255, 230, 77, 0.5) 50%,
+    var(--paper-card) 75%
+  );
+  background-size: 440px 100%;
+  animation: stabiloShimmer 1.3s infinite linear;
+}
+
+/* 10. Fade-In on Scroll */
+.reveal-on-scroll {
+  opacity: 0;
+  transform: translateY(16px);
+  transition: opacity 0.45s ease, transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.reveal-on-scroll.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* 11. Coin Burst & Flying Money */
+@keyframes coinFallBurst {
+  0% { transform: translate(0, 0) scale(0.5) rotate(0deg); opacity: 1; }
+  35% { transform: translate(var(--dx), var(--dy)) scale(1.15) rotate(180deg); opacity: 1; }
+  100% { transform: translate(calc(var(--dx) * 1.35), calc(var(--dy) + 120px)) scale(0.75) rotate(360deg); opacity: 0; }
+}
+.fx-coin-particle {
+  position: fixed;
+  pointer-events: none;
+  z-index: 220;
+  font-size: 1.45rem;
+  animation: coinFallBurst 0.95s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes moneyFlyAway {
+  0% { transform: translate(0, 0) scale(0.8) rotate(0deg); opacity: 1; }
+  100% { transform: translate(var(--dx), -160px) scale(1.2) rotate(-18deg); opacity: 0; }
+}
+.fx-wing-money {
+  position: fixed;
+  pointer-events: none;
+  z-index: 220;
+  font-size: 1.5rem;
+  animation: moneyFlyAway 1.05s ease-out forwards;
+}
+
+/* 12. Red Ink Strikethrough & Month Page Slide */
+@keyframes redInkStrike {
+  from { width: 0%; }
+  to { width: 100%; }
+}
+.tx-deleting {
+  position: relative;
+  opacity: 0.65;
+  transition: opacity 0.35s ease, transform 0.35s ease;
+}
+.tx-deleting::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  height: 3.5px;
+  background: #E63946;
+  border-radius: 4px;
+  animation: redInkStrike 0.3s ease-out forwards;
+}
+
+@keyframes pagePaperSlide {
+  0% { opacity: 0; transform: translateX(22px) rotate(0.6deg); }
+  100% { opacity: 1; transform: translateX(0) rotate(0deg); }
+}
+.anim-paper-slide {
+  animation: pagePaperSlide 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Mascot Jelly Bounce */
+@keyframes krabsJelly {
+  0%, 100% { transform: scale(1, 1); }
+  25% { transform: scale(1.16, 0.85); }
+  50% { transform: scale(0.9, 1.12); }
+  75% { transform: scale(1.06, 0.95); }
+}
+.krabs-jelly {
+  animation: krabsJelly 0.52s cubic-bezier(0.34, 1.56, 0.64, 1);
+}

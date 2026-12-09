@@ -1,0 +1,129 @@
+(function () {
+  window.Uwang = window.Uwang || {};
+
+  const DB_NAME = 'uwang_app_db';
+  const DB_VERSION = 1;
+  const STORE_NAME = 'uwang_store';
+  const STATE_KEY = 'main_state_v1';
+
+  const DEFAULT_STATE = {
+    version: 1,
+    updatedAt: Date.now(),
+    profile: {
+      name: 'Sobat Uwang',
+      email: '',
+      pinEnabled: true,
+      pinCode: '12345',
+      darkMode: false,
+      privacyMode: false,
+      paydayDay: 25,
+      paydayEndOfMonth: false,
+      oauthClientId: ''
+    },
+    wallets: [
+      { id: 'w_cash', name: 'CASH', icon: '', balance: 850000 },
+      { id: 'w_bca', name: 'BCA', icon: '', balance: 5200000 },
+      { id: 'w_seabank', name: 'Seabank', icon: '', balance: 3500000 },
+      { id: 'w_bni', name: 'BNI', icon: '', balance: 1900000 },
+      { id: 'w_gopay', name: 'GOPAY', icon: '', balance: 1000000 }
+    ],
+    categories: [
+      { id: 'c_gaji', name: 'Gaji', type: 'income', icon: '', limit: 0 },
+      { id: 'c_bonus', name: 'Bonus', type: 'income', icon: '', limit: 0 },
+      { id: 'c_saku', name: 'Uang Saku', type: 'expense', icon: '', limit: 1000000 },
+      { id: 'c_keluarga', name: 'Keluarga', type: 'expense', icon: '', limit: 2000000 },
+      { id: 'c_transport', name: 'Transportasi', type: 'expense', icon: '', limit: 900000 },
+      { id: 'c_tagihan', name: 'Tagihan Bulanan', type: 'expense', icon: '', limit: 2500000 },
+      { id: 'c_makan', name: 'Biaya Makan', type: 'expense', icon: '', limit: 1500000 },
+      { id: 'c_care', name: 'Personal Care', type: 'expense', icon: '', limit: 600000 },
+      { id: 'c_saldo', name: 'Saldo', type: 'saving', icon: '', limit: 0 }
+    ],
+    goals: [
+      { id: 'g_1', name: 'Dana Darurat', target: 15000000, saved: 6500000, icon: '' },
+      { id: 'g_2', name: 'Laptop Baru', target: 12000000, saved: 4200000, icon: '' }
+    ],
+    favorites: [
+      { id: 'f_1', label: 'Kopi Pagi', amount: 18000, type: 'expense', categoryId: 'c_makan', walletId: 'w_gopay', icon: '' },
+      { id: 'f_2', label: 'Makan Siang', amount: 35000, type: 'expense', categoryId: 'c_makan', walletId: 'w_cash', icon: '' },
+      { id: 'f_3', label: 'Parkir / Tol', amount: 10000, type: 'expense', categoryId: 'c_transport', walletId: 'w_gopay', icon: '' },
+      { id: 'f_4', label: 'Nabung Harian', amount: 50000, type: 'saving', categoryId: 'c_saldo', walletId: 'w_seabank', icon: '' }
+    ],
+    transactions: []
+  };
+
+  function seedSampleTransactions() {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    return [
+      { id: 'tx_1', date: `${y}-${m}-01`, type: 'income', categoryId: 'c_gaji', walletId: 'w_bca', amount: 7500000, note: 'Gaji Bulanan' },
+      { id: 'tx_2', date: `${y}-${m}-03`, type: 'expense', categoryId: 'c_tagihan', walletId: 'w_bca', amount: 2000000, note: 'Listrik, Air & Internet' },
+      { id: 'tx_3', date: `${y}-${m}-05`, type: 'transfer', walletId: 'w_bca', toWalletId: 'w_gopay', amount: 500000, note: 'Top up GOPAY' },
+      { id: 'tx_4', date: `${y}-${m}-06`, type: 'expense', categoryId: 'c_makan', walletId: 'w_gopay', amount: 850000, note: 'Belanja & Makan Minggu 1' },
+      { id: 'tx_5', date: `${y}-${m}-07`, type: 'expense', categoryId: 'c_transport', walletId: 'w_cash', amount: 600000, note: 'BBM & Servis Motor' },
+      { id: 'tx_6', date: `${y}-${m}-08`, type: 'saving', categoryId: 'c_saldo', goalId: 'g_1', walletId: 'w_seabank', amount: 1000000, note: 'Sisihan Dana Darurat' }
+    ];
+  }
+
+  function openDB() {
+    return new Promise((resolve, reject) => {
+      if (!('indexedDB' in window)) {
+        reject(new Error('IndexedDB unavailable'));
+        return;
+      }
+      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      req.onupgradeneeded = (e) => {
+        const db = e.target.result;
+        if (!db.objectStoreNames.contains(STORE_NAME)) {
+          db.createObjectStore(STORE_NAME);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async function loadState() {
+    try {
+      const db = await openDB();
+      const val = await new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readonly');
+        const req = tx.objectStore(STORE_NAME).get(STATE_KEY);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+      if (val && val.wallets) return val;
+    } catch (err) {
+      try {
+        const ls = localStorage.getItem('uwang_fallback_state');
+        if (ls) return JSON.parse(ls);
+      } catch (_) {}
+    }
+    const fresh = JSON.parse(JSON.stringify(DEFAULT_STATE));
+    fresh.transactions = seedSampleTransactions();
+    await saveState(fresh);
+    return fresh;
+  }
+
+  async function saveState(state) {
+    state.updatedAt = Date.now();
+    try {
+      const db = await openDB();
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        const req = tx.objectStore(STORE_NAME).put(state, STATE_KEY);
+        req.onsuccess = () => resolve();
+        req.onerror = () => reject(req.error);
+      });
+    } catch (_) {}
+    try {
+      localStorage.setItem('uwang_fallback_state', JSON.stringify(state));
+    } catch (_) {}
+  }
+
+  window.Uwang.DB = {
+    DEFAULT_STATE,
+    loadState,
+    saveState
+  };
+})();
