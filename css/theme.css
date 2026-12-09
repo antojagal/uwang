@@ -46,66 +46,81 @@ html, body {
   margin: 0;
   padding: 0;
   min-height: 100dvh;
+  max-width: 100vw;
   font-family: var(--font-body);
   font-size: 15px;
   color: var(--ink);
   background-color: var(--paper);
   background-image:
-    linear-gradient(90deg, transparent 0, transparent 42px, var(--margin-pink) 42px, var(--margin-pink) 44px, transparent 44px),
+    linear-gradient(90deg, transparent 0, transparent 22px, var(--margin-pink) 22px, var(--margin-pink) 24px, transparent 24px),
     repeating-linear-gradient(to bottom, transparent 0, transparent 31px, var(--line-color) 31px, var(--line-color) 32px);
   background-attachment: local;
   overflow-x: hidden;
   transition: background-color 0.25s ease, color 0.22s ease;
 }
 
-/* Custom Sketchy Scrollbar */
+@media (min-width: 640px) {
+  html, body {
+    background-image:
+      linear-gradient(90deg, transparent 0, transparent 42px, var(--margin-pink) 42px, var(--margin-pink) 44px, transparent 44px),
+      repeating-linear-gradient(to bottom, transparent 0, transparent 31px, var(--line-color) 31px, var(--line-color) 32px);
+  }
+}
+
+/* Keep native scrollbar subtle so custom Crab Claw rail is clean */
 ::-webkit-scrollbar {
-  width: 14px;
-  height: 10px;
+  width: 4px;
+  height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: var(--paper);
-  border-left: 2px solid var(--ink);
+  background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: linear-gradient(180deg, var(--krabs-red) 0%, var(--krabs-red) 45%, var(--stabilo) 45%, var(--stabilo) 100%);
-  border: 2px solid var(--ink);
+  background: rgba(30, 30, 36, 0.16);
   border-radius: 999px;
 }
 
-/* Floating Crab Claw + Gold Coin Scroll Indicator (Visible on PC, Tablet, & Mobile) */
+/* Floating Crab Claw + Gold Coin Scroll Indicator (Zero Overlap, Zero Clipping) */
 .crab-scroll-track {
   position: fixed;
-  right: 5px;
-  top: 74px;
-  bottom: 96px;
-  width: 14px;
+  right: 6px;
+  top: 72px;
+  bottom: 92px;
+  width: 44px;
   pointer-events: none;
   z-index: 50;
   display: block;
 }
 .crab-scroll-rail {
   position: absolute;
-  left: 2px;
+  right: 12px;
   top: 0;
   bottom: 0;
-  width: 10px;
+  width: 9px;
   background: var(--paper-elevated);
   border: 2px solid var(--ink);
   border-radius: 999px;
 }
 .crab-scroll-thumb {
   position: absolute;
-  left: -13px;
+  right: 0;
   top: 0;
-  width: 36px;
-  height: 44px;
+  width: 44px;
+  height: 46px;
   display: flex;
   align-items: center;
   justify-content: center;
   background: transparent;
   transition: top 0.08s linear;
   filter: drop-shadow(1.5px 1.5px 0px var(--ink));
+}
+
+@media (min-width: 1024px) {
+  .crab-scroll-track {
+    right: 8px;
+    top: 24px;
+    bottom: 24px;
+  }
 }
 
 .font-hand {
@@ -122,11 +137,14 @@ html, body {
   border-radius: var(--radius-sketch);
   box-shadow: var(--shadow-offset);
   position: relative;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .sketch-btn {
   font-family: var(--font-hand);
-  font-size: 1.05rem;
+  font-size: 1rem;
   font-weight: 700;
   min-height: 40px;
   border: var(--border-sketch);
@@ -135,11 +153,11 @@ html, body {
   background: var(--paper-elevated);
   color: var(--ink);
   cursor: pointer;
-  padding: 8px 15px;
+  padding: 7px 13px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  gap: 6px;
   position: relative;
   overflow: visible;
   user-select: none;
@@ -190,9 +208,9 @@ html, body {
 .margin-note {
   font-family: var(--font-hand);
   color: var(--krabs-red);
-  font-size: 1.08rem;
+  font-size: 1.05rem;
   font-weight: 700;
-  transform: rotate(-5deg);
+  transform: rotate(-4deg);
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -235,39 +253,87 @@ html, body {
 .sketch-progress-fill.status-warn { background-color: #F4A261; }
 .sketch-progress-fill.status-over { background-color: #E63946; }
 
-/* App Shell Layout: 3 Breakpoints (Desktop Sidebar, Tablet/Mobile Floating Nav) */
+/* App Shell Layout: 3 Breakpoints (Mobile 4-col, Tablet 8-col Side Rail, Desktop 12-col Sidebar) */
 .app-shell {
   display: flex;
   min-height: 100dvh;
+  width: 100%;
+  max-width: 100vw;
+  overflow-x: hidden;
 }
 .desktop-sidebar {
   display: none;
 }
+/* Mobile (< 640px): 16px left padding, 42px right padding so cards never touch scrollbar */
 .main-workspace {
   flex: 1;
   min-width: 0;
-  padding: 14px 16px 112px 52px;
+  width: 100%;
   max-width: 1240px;
   margin: 0 auto;
-  width: 100%;
+  padding: 14px 52px 112px 16px;
+  overflow-x: hidden;
 }
 
+/* Tablet (640px - 1023px): Slim Side Rail + 2-column List/Detail */
+@media (min-width: 640px) and (max-width: 1023px) {
+  .desktop-sidebar {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 82px;
+    flex-shrink: 0;
+    background: transparent;
+    border-right: var(--border-sketch);
+    padding: 14px 6px;
+    position: sticky;
+    top: 0;
+    height: 100dvh;
+    overflow-y: auto;
+    z-index: 30;
+  }
+  #sidebarMascot img {
+    width: 50px !important;
+    height: 50px !important;
+  }
+  .sidebar-brand-text,
+  .sidebar-version-text {
+    display: none;
+  }
+  .sidebar-nav-btn {
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    padding: 8px 4px !important;
+    font-size: 0.72rem !important;
+    text-align: center !important;
+  }
+  .main-workspace {
+    padding: 18px 54px 40px 20px;
+  }
+  .mobile-floating-nav {
+    display: none !important;
+  }
+}
+
+/* Desktop (>= 1024px): Full 242px Notebook Sidebar matching Preview */
 @media (min-width: 1024px) {
   .desktop-sidebar {
     display: flex;
     flex-direction: column;
-    width: 248px;
+    width: 242px;
     flex-shrink: 0;
-    background: var(--paper-card);
+    background: transparent;
     border-right: var(--border-sketch);
-    padding: 18px 14px;
+    padding: 20px 14px;
     position: sticky;
     top: 0;
     height: 100dvh;
+    overflow-y: auto;
     z-index: 30;
   }
   .main-workspace {
-    padding: 22px 32px 48px 32px;
+    padding: 22px 58px 48px 30px;
   }
   .mobile-floating-nav {
     display: none !important;
@@ -303,14 +369,55 @@ html, body {
   box-shadow: var(--shadow-sm);
 }
 
-/* Floating Bottom Navigation (Instagram-style Capsule for Tablet & Mobile Thumb-Zone) */
+/* Quick Action 4-Column Responsive Grid (Never Clips on Mobile) */
+.quick-action-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  width: 100%;
+}
+.quick-action-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  text-align: center;
+  min-width: 0;
+}
+.quick-action-circle {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  padding: 0;
+}
+.quick-action-label {
+  font-size: 0.76rem;
+  font-weight: 700;
+  line-height: 1.15;
+  word-break: break-word;
+}
+@media (min-width: 640px) {
+  .quick-action-grid {
+    gap: 12px;
+  }
+  .quick-action-circle {
+    width: 52px;
+    height: 52px;
+  }
+  .quick-action-label {
+    font-size: 0.86rem;
+  }
+}
+
+/* Floating Bottom Navigation (Mobile < 640px Thumb-Zone) */
 .mobile-floating-nav {
   position: fixed;
-  bottom: 14px;
+  bottom: 12px;
   left: 50%;
   transform: translateX(-50%);
-  width: calc(100% - 28px);
-  max-width: 460px;
+  width: calc(100% - 24px);
+  max-width: 440px;
   background: var(--paper-elevated);
   border: var(--border-sketch);
   border-radius: 999px;
@@ -318,11 +425,11 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-around;
-  padding: 6px 10px;
+  padding: 6px 8px;
   z-index: 60;
 }
 .fnav-item {
-  min-width: 48px;
+  min-width: 46px;
   min-height: 44px;
   display: flex;
   flex-direction: column;
@@ -333,10 +440,10 @@ html, body {
   border: none;
   color: var(--ink-muted);
   font-family: var(--font-hand);
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   font-weight: 700;
   cursor: pointer;
-  padding: 4px 8px;
+  padding: 4px 7px;
   border-radius: 12px;
 }
 .fnav-item.active {
@@ -344,9 +451,9 @@ html, body {
   background: var(--stabilo-soft);
 }
 .fnav-fab {
-  width: 54px;
-  height: 54px;
-  margin-top: -20px;
+  width: 52px;
+  height: 52px;
+  margin-top: -18px;
   border-radius: 50%;
   background: var(--stabilo);
   color: #1E1E24;
@@ -355,66 +462,93 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 1.75rem;
+  font-size: 1.7rem;
   font-weight: 900;
   cursor: pointer;
 }
 
-/* Horizontal Wallet Strip */
+/* Kantong / Dompet: 2-Col Grid on Mobile (matches preview!), Horizontal Strip on Tablet/Desktop */
 .wallet-strip-wrap {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
 }
 .wallet-strip {
-  display: flex;
-  gap: 12px;
-  overflow-x: auto;
-  scroll-behavior: smooth;
-  padding: 6px 4px 10px 2px;
-  scrollbar-width: none;
-  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  padding: 4px 0 8px 0;
 }
-.wallet-strip::-webkit-scrollbar {
+.scroll-arrow-btn {
   display: none;
 }
 .wallet-chip {
-  min-width: 146px;
-  flex-shrink: 0;
-  padding: 12px 14px;
+  min-width: 0;
+  padding: 11px 12px;
   background: var(--paper-elevated);
   border: var(--border-sketch);
   border-radius: 14px 16px 15px 13px;
   box-shadow: var(--shadow-sm);
   cursor: pointer;
   transition: transform 0.15s ease;
+  overflow: hidden;
 }
 .wallet-chip:hover {
   transform: translateY(-2px);
 }
-.scroll-arrow-btn {
-  width: 36px;
-  height: 36px;
-  flex-shrink: 0;
-  border-radius: 50%;
-  border: 2px solid var(--ink);
-  background: var(--paper-elevated);
-  color: var(--ink);
-  font-weight: 900;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 2px 2px 0 var(--ink);
+
+@media (min-width: 640px) {
+  .wallet-strip {
+    display: flex;
+    gap: 10px;
+    overflow-x: auto;
+    scroll-behavior: smooth;
+    padding: 6px 2px 10px 2px;
+    scrollbar-width: none;
+    flex: 1;
+  }
+  .wallet-strip::-webkit-scrollbar {
+    display: none;
+  }
+  .wallet-chip {
+    min-width: 138px;
+    flex-shrink: 0;
+  }
+  .scroll-arrow-btn {
+    width: 32px;
+    height: 32px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    border: 2px solid var(--ink);
+    background: var(--paper-elevated);
+    color: var(--ink);
+    font-weight: 900;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 2px 2px 0 var(--ink);
+  }
 }
 
 .dashboard-grid {
   display: grid;
-  grid-template-columns: 1fr;
-  gap: 18px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  width: 100%;
+  min-width: 0;
 }
-@media (min-width: 768px) {
+.dashboard-grid > * {
+  min-width: 0;
+  max-width: 100%;
+}
+@media (min-width: 640px) {
   .dashboard-grid-2 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -449,7 +583,7 @@ html, body {
   from { transform: translateY(48px); opacity: 0; }
   to { transform: translateY(0); opacity: 1; }
 }
-@media (min-width: 768px) {
+@media (min-width: 640px) {
   .uwang-modal-backdrop {
     align-items: center;
     padding: 16px;
@@ -459,26 +593,27 @@ html, body {
   }
 }
 
-/* PIN Lock Screen */
+/* PIN + Biometric + Google Lock Screen */
 .pin-overlay {
   position: fixed;
   inset: 0;
   background: var(--paper);
   background-image:
-    linear-gradient(90deg, transparent 0, transparent 42px, var(--margin-pink) 42px, var(--margin-pink) 44px, transparent 44px),
+    linear-gradient(90deg, transparent 0, transparent 22px, var(--margin-pink) 22px, var(--margin-pink) 24px, transparent 24px),
     repeating-linear-gradient(to bottom, transparent 0, transparent 31px, var(--line-color) 31px, var(--line-color) 32px);
   z-index: 120;
   display: none;
   align-items: center;
   justify-content: center;
-  padding: 20px;
+  padding: 16px;
+  overflow-y: auto;
 }
 .pin-overlay.active {
   display: flex;
 }
 .pin-dot {
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
   border: 2.5px solid var(--ink);
   background: transparent;
@@ -490,15 +625,15 @@ html, body {
 }
 .pin-pad {
   display: grid;
-  grid-template-columns: repeat(3, 68px);
-  gap: 12px;
+  grid-template-columns: repeat(3, 64px);
+  gap: 10px;
   justify-content: center;
 }
 .pin-key {
-  width: 68px;
-  height: 56px;
+  width: 64px;
+  height: 50px;
   font-family: var(--font-hand);
-  font-size: 1.45rem;
+  font-size: 1.4rem;
   font-weight: 700;
   background: var(--paper-elevated);
   color: var(--ink);
@@ -518,6 +653,7 @@ html, body {
   display: inline-block;
   width: 56px;
   height: 30px;
+  flex-shrink: 0;
   cursor: pointer;
 }
 .sketch-switch input {
@@ -551,20 +687,29 @@ html, body {
   background: #1E1E24;
 }
 
+/* Non-blocking Top-Center Toast */
+.uwang-toast {
+  pointer-events: none !important;
+  top: 14px !important;
+  bottom: auto !important;
+  max-width: calc(100vw - 32px);
+  z-index: 250 !important;
+}
+
 /* Scroll-to-Top Button */
 .scroll-top-btn {
   position: fixed;
-  right: 18px;
-  bottom: 90px;
-  width: 44px;
-  height: 44px;
+  right: 44px;
+  bottom: 84px;
+  width: 38px;
+  height: 38px;
   border-radius: 50%;
   background: var(--stabilo);
   color: #1E1E24;
   border: var(--border-sketch);
   box-shadow: var(--shadow-sm);
   font-weight: 900;
-  font-size: 1.2rem;
+  font-size: 1.05rem;
   cursor: pointer;
   z-index: 55;
   opacity: 0;
@@ -576,13 +721,13 @@ html, body {
   pointer-events: auto;
 }
 @media (min-width: 1024px) {
-  .scroll-top-btn { bottom: 26px; right: 34px; }
+  .scroll-top-btn { bottom: 26px; right: 48px; }
 }
 
 /* Print / A4 1-Page PDF Export Styling */
 @media print {
   @page { size: A4 portrait; margin: 12mm; }
-  body { background: #FFFFFF !important; color: #111111 !important; }
+  body { background: #FFFFFF !important; color: #111111 !important; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .desktop-sidebar, .mobile-floating-nav, .crab-scroll-track, .scroll-top-btn, .no-print, #pwaInstallBanner {
     display: none !important;
   }
@@ -594,4 +739,35 @@ html, body {
     box-shadow: none !important;
     break-inside: avoid;
   }
+}
+
+
+/* Smooth Native-Like Scrolling + 3 Effects (Parallax, Pinned, Horizontal) */
+html {
+  scroll-behavior: smooth;
+}
+.wallet-strip {
+  -webkit-overflow-scrolling: touch;
+  scroll-snap-type: x proximity;
+}
+.wallet-chip {
+  scroll-snap-align: start;
+}
+.uwang-pinned-header {
+  position: sticky;
+  top: 0;
+  z-index: 25;
+  background: rgba(253, 249, 236, 0.92);
+  backdrop-filter: blur(6px);
+  padding: 8px 4px;
+  margin: -8px -4px 12px -4px;
+  border-bottom: 1.5px dashed rgba(30, 30, 36, 0.14);
+  transition: box-shadow 0.2s ease;
+}
+body.dark-notebook .uwang-pinned-header {
+  background: rgba(27, 28, 34, 0.92);
+  border-bottom-color: rgba(244, 239, 224, 0.14);
+}
+.uwang-pinned-header.is-scrolled {
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
 }

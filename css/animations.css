@@ -153,9 +153,10 @@ body.screen-shake {
 }
 .anime-tooltip {
   position: absolute;
-  bottom: calc(100% + 10px);
-  left: 50%;
-  transform: translateX(-50%);
+  top: calc(100% + 6px);
+  left: 0;
+  transform: none;
+  max-width: min(230px, 72vw);
   background: var(--stabilo);
   color: #1E1E24;
   border: 2px solid #1E1E24;
@@ -191,8 +192,8 @@ body.screen-shake {
 
 /* 10. Fade-In on Scroll */
 .reveal-on-scroll {
-  opacity: 0;
-  transform: translateY(16px);
+  opacity: 1;
+  transform: translateY(0);
   transition: opacity 0.45s ease, transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .reveal-on-scroll.is-visible {
