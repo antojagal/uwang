@@ -754,20 +754,57 @@ html {
   scroll-snap-align: start;
 }
 .uwang-pinned-header {
-  position: sticky;
-  top: 0;
+  position: relative;
   z-index: 25;
-  background: rgba(253, 249, 236, 0.92);
-  backdrop-filter: blur(6px);
-  padding: 8px 4px;
-  margin: -8px -4px 12px -4px;
-  border-bottom: 1.5px dashed rgba(30, 30, 36, 0.14);
+  background: transparent;
+  padding: 4px 0 10px 0;
+  margin: 0 0 10px 0;
+  border-bottom: 1.5px dashed rgba(30, 30, 36, 0.16);
   transition: box-shadow 0.2s ease;
 }
 body.dark-notebook .uwang-pinned-header {
-  background: rgba(27, 28, 34, 0.92);
-  border-bottom-color: rgba(244, 239, 224, 0.14);
+  background: transparent;
+  border-bottom-color: rgba(244, 239, 224, 0.16);
 }
 .uwang-pinned-header.is-scrolled {
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
+  box-shadow: none;
+}
+
+.month-nav-btn {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 2.5px solid var(--ink);
+  background: var(--paper-elevated);
+  color: var(--ink);
+  font-weight: 900;
+  font-size: 1.15rem;
+  cursor: pointer;
+  box-shadow: 2px 2px 0 var(--ink);
+  flex-shrink: 0;
+}
+.month-nav-btn:active {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 var(--ink);
+}
+.notif-badge-dot {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--krabs-red);
+  color: #FFFFFF;
+  border: 2px solid var(--ink);
+  font-size: 0.7rem;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
 }
