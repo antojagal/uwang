@@ -22,7 +22,8 @@
       darkMode: false,
       privacyMode: false,
       paydayDay: 25,
-      paydayEndOfMonth: false
+      paydayEndOfMonth: false,
+      reminderHour: 20
     },
     wallets: [
       { id: 'w_cash', name: 'CASH', icon: '', balance: 850000 },
@@ -171,9 +172,15 @@
     }
 
     loaded.profile = Object.assign({}, DEFAULT_STATE.profile, loaded.profile || {});
-    if (!loaded.profile.pinHash) {
-      loaded.profile.pinHash = await hashPin(loaded.profile.pinCode || '12345');
+    if (loaded.profile.pinCode) {
       delete loaded.profile.pinCode;
+    }
+    if (!loaded.profile.pinEnabled && !loaded.profile.pinUserSet) {
+      const defHash5 = await hashPin('12345');
+      const defHash6 = await hashPin('123456');
+      if (loaded.profile.pinHash === defHash5 || loaded.profile.pinHash === defHash6) {
+        loaded.profile.pinHash = '';
+      }
     }
     await saveState(loaded);
     return loaded;

@@ -166,7 +166,7 @@
 
   async function signIn(state) {
     if (!fbAuth && !initGoogleAuth(state)) {
-      onStatusChange('offline', 'Firebase aktif saat dibuka di HTTPS (GitHub Pages)');
+      onStatusChange('offline', 'Sinkronisasi Google Drive aktif saat dibuka di HTTPS (GitHub Pages)');
       return false;
     }
     try {
@@ -199,7 +199,7 @@
 
   async function verifyEmailForPinReset(state) {
     if (!fbAuth && !initGoogleAuth(state)) {
-      return { ok: false, reason: 'Firebase aktif saat dibuka di HTTPS (GitHub Pages).' };
+      return { ok: false, reason: 'Sinkronisasi Google Drive aktif saat dibuka di HTTPS (GitHub Pages).' };
     }
     try {
       const provider = new window.firebase.auth.GoogleAuthProvider();

@@ -61,10 +61,11 @@
     const summary = fin.getMonthlySummary(state, yearMonth);
     const totalAsset = fin.getTotalAsset(state);
     const walletsToShow = state.wallets.slice(0, 14);
+    const SCALE = 2;
     const badgeImgs = await Promise.all(
       walletsToShow.map((w) => {
         const svg = window.Uwang.Icons && window.Uwang.Icons.getWalletBadge
-          ? window.Uwang.Icons.getWalletBadge(w.name, 30)
+          ? window.Uwang.Icons.getWalletBadge(w.name, 30 * SCALE)
           : '';
         return svg ? loadSvgAsImage(svg) : Promise.resolve(null);
       })
@@ -74,9 +75,12 @@
     const extraH = Math.max(0, walletsToShow.length - 8) * 46;
     const H = 1120 + extraH;
     const canvas = document.createElement('canvas');
-    canvas.width = W;
-    canvas.height = H;
+    canvas.width = W * SCALE;
+    canvas.height = H * SCALE;
     const ctx = canvas.getContext('2d');
+    ctx.scale(SCALE, SCALE);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
 
     ctx.fillStyle = '#FDF9EC';
     ctx.fillRect(0, 0, W, H);
@@ -183,8 +187,88 @@
     link.click();
   }
 
+  function escHtml(v) {
+    return String(v == null ? '' : v)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function exportExcel(state, yearMonth) {
+    const fin = window.Uwang.Finance;
+    const summary = fin.getMonthlySummary(state, yearMonth);
+    const totalAsset = fin.getTotalAsset(state);
+    const cur = fin.getCurrencyInfo(state);
+    const monthTxs = fin.getMonthTransactions(state, yearMonth);
+    const walletMap = Object.fromEntries((state.wallets || []).map((w) => [w.id, w.name]));
+    const catMap = Object.fromEntries((state.categories || []).map((c) => [c.id, c.name]));
+
+    const txRows = monthTxs.map((t) => `
+      <tr>
+        <td>${escHtml(t.date)}</td>
+        <td>${escHtml(t.type === 'income' ? 'Pemasukan' : t.type === 'expense' ? 'Pengeluaran' : t.type === 'saving' ? 'Saving' : 'Transfer')}</td>
+        <td>${escHtml(walletMap[t.walletId] || '-')}</td>
+        <td>${escHtml(t.type === 'transfer' ? (walletMap[t.toWalletId] || '-') : (catMap[t.categoryId] || 'Umum'))}</td>
+        <td>${escHtml(t.note || '-')}</td>
+        <td style="mso-number-format:'#,##0';">${Number(t.amount) || 0}</td>
+      </tr>
+    `).join('');
+
+    const walletRows = (state.wallets || []).map((w) => `
+      <tr>
+        <td>${escHtml(w.name)}</td>
+        <td style="mso-number-format:'#,##0';">${Number(w.balance) || 0}</td>
+      </tr>
+    `).join('');
+
+    const htmlDoc = `<!DOCTYPE html>
+<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+<meta charset="utf-8" />
+<style>
+  body { font-family: Arial, sans-serif; }
+  table { border-collapse: collapse; margin-bottom: 18px; }
+  th, td { border: 1px solid #333; padding: 6px 10px; font-size: 11pt; }
+  th { background: #FFD166; font-weight: bold; }
+  h2 { margin: 10px 0 6px; }
+</style>
+</head>
+<body>
+  <h2>Laporan Keuangan Uwang Harianku (${escHtml(yearMonth)}) - Mata Uang: ${escHtml(cur.code)}</h2>
+  <table>
+    <tr><th>Ringkasan</th><th>Nilai (${escHtml(cur.symbol)})</th></tr>
+    <tr><td>Total Aset</td><td style="mso-number-format:'#,##0';">${totalAsset}</td></tr>
+    <tr><td>Pemasukan Bulan Ini</td><td style="mso-number-format:'#,##0';">${summary.income}</td></tr>
+    <tr><td>Pengeluaran Bulan Ini</td><td style="mso-number-format:'#,##0';">${summary.expense}</td></tr>
+    <tr><td>Tabungan / Saving</td><td style="mso-number-format:'#,##0';">${summary.saving}</td></tr>
+    <tr><td>Arus Bersih</td><td style="mso-number-format:'#,##0';">${summary.net}</td></tr>
+  </table>
+  <h2>Saldo Dompet</h2>
+  <table>
+    <tr><th>Nama Dompet</th><th>Saldo (${escHtml(cur.symbol)})</th></tr>
+    ${walletRows}
+  </table>
+  <h2>Daftar Transaksi (${escHtml(yearMonth)})</h2>
+  <table>
+    <tr><th>Tanggal</th><th>Jenis</th><th>Dompet</th><th>Kategori / Tujuan</th><th>Catatan</th><th>Nominal (${escHtml(cur.symbol)})</th></tr>
+    ${txRows || '<tr><td colspan="6">Belum ada transaksi di bulan ini</td></tr>'}
+  </table>
+</body>
+</html>`;
+
+    const blob = new Blob(['﻿' + htmlDoc], { type: 'application/vnd.ms-excel;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `uwang-laporan-${yearMonth}.xls`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   window.Uwang.Export = {
     exportJSON,
+    exportExcel,
     exportPDFReport,
     exportReceiptPNG
   };

@@ -152,7 +152,7 @@
     const hasPin = Boolean(state && state.profile && state.profile.pinEnabled && state.profile.pinHash);
 
     if ($('#btnWelcomeGoogleLogin')) {
-      $('#btnWelcomeGoogleLogin').innerHTML = `${ic('googleG', 18)}<span>2. Masuk dengan Google</span>`;
+      $('#btnWelcomeGoogleLogin').innerHTML = `${ic('googleG', 18)}<span>Masuk dengan Google</span>`;
     }
     if ($('#btnPreviewBypass')) {
       $('#btnPreviewBypass').style.display = isOfficialHost() ? 'none' : 'flex';
@@ -409,8 +409,12 @@
     }
     if ($('#btnHeaderBell')) {
       const notifInfo = window.Uwang.Finance.hasTxInLast24Hours(state);
+      const pendingReqCount = window.Uwang.DriveSync.isAdmin()
+        ? adminRequestsCache.filter((r) => r.status === 'pending').length
+        : 0;
+      const totalNotifCount = (notifInfo.needsReminder ? 1 : 0) + pendingReqCount;
       $('#btnHeaderBell').style.position = 'relative';
-      $('#btnHeaderBell').innerHTML = ic('bell', 18) + (notifInfo.needsReminder ? '<span class="notif-badge-dot">1</span>' : '');
+      $('#btnHeaderBell').innerHTML = ic('bell', 18) + (totalNotifCount > 0 ? `<span class="notif-badge-dot">${totalNotifCount}</span>` : '');
     }
     if ($('#pwaBannerIcon')) $('#pwaBannerIcon').innerHTML = window.Uwang.Mascot.getKrabsSVG('happy', 38);
     if ($('#crabScrollThumb')) $('#crabScrollThumb').innerHTML = ic('crabClaw', 18);
@@ -727,9 +731,10 @@
                   <div class="sketch-progress-track" style="margin-bottom:8px;">
                     <div class="sketch-progress-fill ${st.cls}" style="width:${Math.min(100, st.pct)}%;"></div>
                   </div>
-                  <div style="display:flex; align-items:center; gap:10px;">
+                  <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                     <span style="font-size:0.8rem; color:var(--ink-muted);">Atur Batas:</span>
-                    <input type="range" class="budget-slider" data-cid="${cat.id}" min="100000" max="5000000" step="100000" value="${cat.limit || 500000}" style="flex:1; accent-color:var(--krabs-red);"/>
+                    <input type="range" class="budget-slider" data-cid="${cat.id}" min="100000" max="5000000" step="100000" value="${cat.limit || 500000}" style="flex:1; min-width:130px; accent-color:var(--krabs-red);"/>
+                    <input type="number" class="sketch-input budget-num-input" data-cid="${cat.id}" min="0" value="${cat.limit || 0}" style="max-width:125px; min-height:34px; padding:4px 8px; font-size:0.86rem;" title="Ketik nominal batas langsung"/>
                   </div>
                 </div>
               `;
@@ -813,6 +818,7 @@
             </div>
             <div class="no-print" style="display:flex; gap:8px; flex-wrap:wrap;">
               <button id="btnExportPDF" class="sketch-btn sketch-btn-primary">${ic('print', 17)} Cetak / PDF A4</button>
+              <button id="btnExportExcel" class="sketch-btn">${ic('download', 17)} Download Excel</button>
               <button id="btnExportPNG" class="sketch-btn">${ic('download', 17)} Struk HD PNG</button>
               <button id="btnExportJSON" class="sketch-btn">${ic('download', 17)} Backup JSON</button>
             </div>
@@ -850,6 +856,43 @@
             </div>
           </div>
 
+          ${(() => {
+            const hl = fin.getFinancialHealthAndLeaks(state, currentYearMonth);
+            const hlColor = hl.score >= 80 ? 'var(--safe-green)' : hl.score >= 60 ? '#B7791F' : 'var(--krabs-red)';
+            return `
+              <div class="dashboard-grid dashboard-grid-2">
+                <div class="sketch-card" style="padding:18px;">
+                  <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                    <div class="font-hand" style="font-size:1.2rem; color:var(--ink-muted);">Skor Kesehatan Finansial</div>
+                    <span style="font-weight:900; padding:3px 10px; border:2px solid var(--ink); border-radius:99px; background:var(--stabilo); color:#1E1E24;">${hl.grade}</span>
+                  </div>
+                  <div style="display:flex; align-items:baseline; gap:10px; margin:10px 0 6px;">
+                    <span class="font-hand" style="font-size:2.4rem; font-weight:900; color:${hlColor};">${hl.score}</span>
+                    <span style="font-size:0.9rem; color:var(--ink-muted);">/ 100 • Saving Rate: <strong>${hl.savingRate}%</strong></span>
+                  </div>
+                  <div class="sketch-progress-track" style="height:12px;">
+                    <div class="sketch-progress-fill ${hl.score >= 70 ? 'status-safe' : hl.score >= 45 ? 'status-warn' : 'status-danger'}" style="width:${hl.score}%;"></div>
+                  </div>
+                </div>
+
+                <div class="sketch-card" style="padding:18px;">
+                  <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
+                    <div class="font-hand" style="font-size:1.2rem; color:var(--ink-muted);">Deteksi "Bocor Halus"</div>
+                    <strong style="color:var(--krabs-red);">${fin.formatRupiah(hl.totalLeak, priv)}</strong>
+                  </div>
+                  ${hl.leaks.length === 0
+                    ? `<p style="margin:0; font-size:0.86rem; color:var(--ink-muted);">Belum terdeteksi pengeluaran kecil berulang (&ge;2×) bulan ini. Pertahankan!</p>`
+                    : `<div style="display:grid; gap:6px;">${hl.leaks.map((lk) => `
+                        <div style="display:flex; justify-content:space-between; font-size:0.86rem; padding:4px 8px; border:1.5px dashed var(--line-color); border-radius:8px;">
+                          <span>${esc(lk.label)} <strong>(${lk.count}×)</strong></span>
+                          <strong style="color:var(--krabs-red);">${fin.formatRupiah(lk.total, priv)}</strong>
+                        </div>
+                      `).join('')}</div>`}
+                </div>
+              </div>
+            `;
+          })()}
+
           <div class="sketch-card" style="padding:18px;">
             <div class="font-hand" style="font-size:1.15rem; color:var(--ink-muted); margin-bottom:10px;">Rincian Saldo Dompet (Total: ${fin.formatRupiah(totalAsset, priv)})</div>
             <div class="dashboard-grid dashboard-grid-2" style="gap:10px;">
@@ -871,158 +914,179 @@
       root.innerHTML = `
         <div class="dashboard-grid">
           <div class="sketch-card anim-stagger-pop" style="padding:18px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
               <h2 class="font-hand" style="margin:0; font-size:1.5rem;">Akun Google &amp; Pengaturan</h2>
               <button id="btnBackHome" class="sketch-btn" style="min-height:36px; padding:6px 12px; font-size:0.92rem;">${ic('arrowLeft', 16)} Kembali ke Beranda</button>
             </div>
+          </div>
 
-            <div style="display:grid; gap:14px;">
-              <!-- Per-User Google Account Sign-In -->
-              <div class="sketch-card" style="padding:14px; background:var(--paper-elevated);">
-                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-                  <div>
-                    <strong style="display:flex; align-items:center; gap:6px;">${ic('cloud', 18)} Firebase Cloud Backup (<code>uwangapp</code>)</strong>
-                    <div style="font-size:0.84rem; color:var(--ink-muted); margin-top:2px;">
-                      ${driveConn
-                        ? `Terhubung sebagai <strong>${esc(state.profile.email || state.profile.name)}</strong> • Cadangan otomatis aktif`
-                        : 'Masuk dengan akun Google Anda agar setiap perubahan otomatis dicadangkan ke cloud.'}
-                    </div>
-                  </div>
-                  <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <!-- Kartu 1: Akun & Google Drive -->
+          <div class="sketch-card anim-stagger-pop" style="padding:18px; display:grid; gap:14px;">
+            <div class="font-hand" style="font-size:1.25rem; font-weight:900;">1. Akun &amp; Google Drive</div>
+            <div class="sketch-card" style="padding:14px; background:var(--paper-elevated);">
+              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+                <div>
+                  <strong style="display:flex; align-items:center; gap:6px;">${ic('cloud', 18)} Google Drive Backup</strong>
+                  <div style="font-size:0.84rem; color:var(--ink-muted); margin-top:2px;">
                     ${driveConn
-                      ? `<button id="btnDriveSyncNow" class="sketch-btn sketch-btn-safe">Sinkronkan Sekarang</button><button id="btnDriveSignOut" class="sketch-btn sketch-btn-danger">Keluar Google</button>`
-                      : `<button id="btnDriveSignIn" class="sketch-btn sketch-btn-primary">Masuk dengan Google</button>`
-                    }
+                      ? `Terhubung sebagai <strong>${esc(state.profile.email || state.profile.name)}</strong> • Cadangan otomatis aktif`
+                      : 'Masuk dengan akun Google Anda agar setiap perubahan otomatis dicadangkan ke cloud.'}
                   </div>
                 </div>
-
-              </div>
-
-              <div style="display:flex; justify-content:space-between; align-items:center;">
-                <div>
-                  <strong>Mode Dark Notebook</strong>
-                  <div style="font-size:0.82rem; color:var(--ink-muted);">Ubah tema kertas krem menjadi buku tulis gelap</div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                  ${driveConn
+                    ? `<button id="btnDriveSyncNow" class="sketch-btn sketch-btn-safe">Sinkronkan Sekarang</button><button id="btnDriveSignOut" class="sketch-btn sketch-btn-danger">Keluar Google</button>`
+                    : `<button id="btnDriveSignIn" class="sketch-btn sketch-btn-primary">Masuk dengan Google</button>`
+                  }
                 </div>
-                <label class="sketch-switch" id="switchDarkWrap">
-                  <input type="checkbox" id="chkDarkMode" ${state.profile.darkMode ? 'checked' : ''}/>
-                  <span class="sketch-slider"><span class="sketch-knob"></span></span>
-                </label>
               </div>
+            </div>
 
-              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-                <div>
-                  <strong>Mata Uang Utama</strong>
-                  <div style="font-size:0.82rem; color:var(--ink-muted);">Seluruh tampilan, grafik, dan struk menyesuaikan otomatis</div>
+            ${window.Uwang.DriveSync.isAdmin() ? `
+              <div class="sketch-card" style="padding:14px; background:var(--stabilo-soft);">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                  <strong>Panel Admin — Persetujuan Pengguna</strong>
+                  <button id="btnAdminRefresh" class="sketch-btn" style="min-height:32px; padding:4px 10px; font-size:0.84rem;">Muat Daftar</button>
                 </div>
-                <select id="selCurrency" class="sketch-input" style="max-width:210px;">
-                  ${Object.values(fin.CURRENCIES).map((c) => `<option value="${c.code}" ${(state.profile.currency || 'IDR') === c.code ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}
-                </select>
-              </div>
-
-              <div style="display:flex; justify-content:space-between; align-items:center;">
-                <div>
-                  <strong>Kunci Layar PIN (6 Digit)</strong>
-                  <div style="font-size:0.82rem; color:var(--ink-muted);">${state.profile.pinHash ? 'PIN aktif & terenkripsi (SHA-256).' : 'Belum ada PIN. Buat PIN 6 digit di bawah jika ingin mengunci aplikasi.'}</div>
-                </div>
-                <label class="sketch-switch">
-                  <input type="checkbox" id="chkPinEnabled" ${state.profile.pinEnabled ? 'checked' : ''} ${!state.profile.pinHash ? 'disabled' : ''}/>
-                  <span class="sketch-slider"><span class="sketch-knob"></span></span>
-                </label>
-              </div>
-
-              <div style="display:flex; justify-content:space-between; align-items:center;">
-                <div>
-                  <strong style="display:flex; align-items:center; gap:6px;">${ic('fingerprint', 16)} Kunci Biometrik (Sidik Jari / Wajah)</strong>
-                  <div style="font-size:0.82rem; color:var(--ink-muted);">Tampil di layar kunci saat PIN aktif (via WebAuthn HTTPS)</div>
-                </div>
-                <label class="sketch-switch">
-                  <input type="checkbox" id="chkBiometricEnabled" ${state.profile.biometricEnabled ? 'checked' : ''}/>
-                  <span class="sketch-slider"><span class="sketch-knob"></span></span>
-                </label>
-              </div>
-
-              <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-                ${state.profile.pinHash ? `<input id="inpOldPin" type="password" class="sketch-input" style="max-width:170px;" maxlength="6" inputmode="numeric" placeholder="PIN sebelumnya (6 digit)"/>` : ''}
-                <input id="inpNewPin" type="password" class="sketch-input" style="max-width:170px;" maxlength="6" inputmode="numeric" placeholder="${state.profile.pinHash ? 'PIN baru (6 digit)' : 'Buat PIN (6 digit)'}"/>
-                <button id="btnSavePin" class="sketch-btn sketch-btn-primary">${state.profile.pinHash ? 'Ubah PIN' : 'Buat &amp; Aktifkan PIN'}</button>
-              </div>
-
-              ${window.Uwang.DriveSync.isAdmin() ? `
-                <hr class="dashed-divider"/>
-                <div class="sketch-card" style="padding:14px; background:var(--stabilo-soft);">
-                  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
-                    <strong>Panel Admin — Persetujuan Pengguna</strong>
-                    <button id="btnAdminRefresh" class="sketch-btn" style="min-height:32px; padding:4px 10px; font-size:0.84rem;">Muat Daftar</button>
-                  </div>
-                  <div id="adminRequestsList" style="display:grid; gap:8px;">
-                    ${adminRequestsCache.length === 0
-                      ? '<div style="font-size:0.84rem; color:var(--ink-muted);">Klik "Muat Daftar" untuk melihat permintaan akses pengguna.</div>'
-                      : adminRequestsCache.map((r) => `
-                        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; padding:8px; background:var(--paper-elevated); border:2px solid var(--ink); border-radius:10px;">
-                          <div style="min-width:0;">
-                            <div style="font-weight:800; font-size:0.9rem;">${esc(r.name || 'Pengguna')}</div>
-                            <div style="font-size:0.78rem; color:var(--ink-muted);">${esc(r.email || '')} • <strong>${esc(r.status || 'pending')}</strong></div>
-                          </div>
-                          <div style="display:flex; gap:6px;">
-                            <button class="sketch-btn sketch-btn-safe admin-approve-btn" data-uid="${esc(r.uid || r.id)}" data-email="${esc(r.email || '')}" data-name="${esc(r.name || '')}" style="min-height:30px; padding:3px 9px; font-size:0.8rem;">Setujui</button>
-                            <button class="sketch-btn sketch-btn-danger admin-reject-btn" data-uid="${esc(r.uid || r.id)}" data-email="${esc(r.email || '')}" style="min-height:30px; padding:3px 9px; font-size:0.8rem;">Tolak</button>
-                          </div>
+                <div id="adminRequestsList" style="display:grid; gap:8px;">
+                  ${adminRequestsCache.length === 0
+                    ? '<div style="font-size:0.84rem; color:var(--ink-muted);">Klik "Muat Daftar" untuk melihat permintaan akses pengguna.</div>'
+                    : adminRequestsCache.map((r) => `
+                      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; padding:8px; background:var(--paper-elevated); border:2px solid var(--ink); border-radius:10px;">
+                        <div style="min-width:0;">
+                          <div style="font-weight:800; font-size:0.9rem;">${esc(r.name || 'Pengguna')}</div>
+                          <div style="font-size:0.78rem; color:var(--ink-muted);">${esc(r.email || '')} • <strong>${esc(r.status || 'pending')}</strong></div>
                         </div>
-                      `).join('')}
-                  </div>
-                </div>
-              ` : ''}
-
-              <hr class="dashed-divider"/>
-
-              <div>
-                <strong>Nama Pemilik Buku</strong>
-                <div style="display:flex; gap:8px; margin-top:6px;">
-                  <input id="inpProfileName" class="sketch-input" value="${esc(state.profile.name || '')}" placeholder="Nama kamu"/>
-                  <button id="btnSaveProfile" class="sketch-btn">Simpan</button>
+                        <div style="display:flex; gap:6px;">
+                          <button class="sketch-btn sketch-btn-safe admin-approve-btn" data-uid="${esc(r.uid || r.id)}" data-email="${esc(r.email || '')}" data-name="${esc(r.name || '')}" style="min-height:30px; padding:3px 9px; font-size:0.8rem;">Setujui</button>
+                          <button class="sketch-btn sketch-btn-danger admin-reject-btn" data-uid="${esc(r.uid || r.id)}" data-email="${esc(r.email || '')}" style="min-height:30px; padding:3px 9px; font-size:0.8rem;">Tolak</button>
+                        </div>
+                      </div>
+                    `).join('')}
                 </div>
               </div>
+            ` : ''}
+          </div>
 
+          <!-- Kartu 2: Keamanan & Kunci Layar -->
+          <div class="sketch-card anim-stagger-pop" style="padding:18px; display:grid; gap:14px;">
+            <div class="font-hand" style="font-size:1.25rem; font-weight:900;">2. Keamanan &amp; Kunci Layar</div>
+            <div style="display:flex; justify-content:space-between; align-items:center;">
               <div>
-                <strong>Siklus Tanggal Gajian</strong>
-                <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:6px;">
-                  <input id="inpPaydayDay" type="number" min="1" max="31" class="sketch-input" style="max-width:110px;" value="${state.profile.paydayDay || 25}" ${state.profile.paydayEndOfMonth ? 'disabled' : ''}/>
-                  <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;">
-                    <input type="checkbox" id="chkPaydayEOM" ${state.profile.paydayEndOfMonth ? 'checked' : ''}/> Akhir Bulan
-                  </label>
-                  <button id="btnSavePayday" class="sketch-btn">Terapkan</button>
-                </div>
+                <strong>Kunci Layar PIN (6 Digit)</strong>
+                <div style="font-size:0.82rem; color:var(--ink-muted);">${state.profile.pinHash ? 'PIN aktif & terenkripsi (SHA-256).' : 'Belum ada PIN. Buat PIN 6 digit di bawah jika ingin mengunci aplikasi.'}</div>
               </div>
+              <label class="sketch-switch">
+                <input type="checkbox" id="chkPinEnabled" ${state.profile.pinEnabled ? 'checked' : ''} ${!state.profile.pinHash ? 'disabled' : ''}/>
+                <span class="sketch-slider"><span class="sketch-knob"></span></span>
+              </label>
+            </div>
 
-              <hr class="dashed-divider"/>
-
+            <div style="display:flex; justify-content:space-between; align-items:center;">
               <div>
-                <strong>Tambah Kategori Kustom</strong>
-                <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:6px;">
-                  <input id="inpNewCatName" class="sketch-input" style="flex:1; min-width:150px;" placeholder="Nama kategori (mis. Kopi)"/>
-                  <select id="selNewCatType" class="sketch-input" style="max-width:150px;">
-                    <option value="expense">Pengeluaran</option>
-                    <option value="income">Pemasukan</option>
-                    <option value="saving">Saving</option>
-                  </select>
-                  <button id="btnAddCat" class="sketch-btn sketch-btn-primary">${ic('plus', 17)} Tambah</button>
-                </div>
+                <strong style="display:flex; align-items:center; gap:6px;">${ic('fingerprint', 16)} Kunci Biometrik (Sidik Jari / Wajah)</strong>
+                <div style="font-size:0.82rem; color:var(--ink-muted);">Tampil di layar kunci saat PIN aktif (via WebAuthn HTTPS)</div>
               </div>
+              <label class="sketch-switch">
+                <input type="checkbox" id="chkBiometricEnabled" ${state.profile.biometricEnabled ? 'checked' : ''}/>
+                <span class="sketch-slider"><span class="sketch-knob"></span></span>
+              </label>
+            </div>
 
-              <hr class="dashed-divider"/>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+              ${state.profile.pinHash ? `<input id="inpOldPin" name="uwang_pin_old" autocomplete="off" type="password" class="sketch-input" style="max-width:165px;" maxlength="6" inputmode="numeric" placeholder="PIN lama (6 digit)"/>` : ''}
+              <input id="inpNewPin" name="uwang_pin_new" autocomplete="new-password" type="password" class="sketch-input" style="max-width:165px;" maxlength="6" inputmode="numeric" placeholder="${state.profile.pinHash ? 'PIN baru (6 digit)' : 'Buat PIN baru (6 digit)'}"/>
+              <button id="btnSavePin" class="sketch-btn sketch-btn-primary">${state.profile.pinHash ? 'Ubah PIN' : 'Buat &amp; Aktifkan PIN'}</button>
+              ${state.profile.pinHash ? `<button id="btnDeletePin" class="sketch-btn sketch-btn-danger">Hapus PIN</button>` : ''}
+            </div>
+          </div>
 
-              <div style="display:flex; gap:10px; flex-wrap:wrap;">
-                <button id="btnExportJSONSettings" class="sketch-btn">${ic('download', 17)} Export JSON</button>
-                <label class="sketch-btn" style="cursor:pointer;">
-                  ${ic('upload', 17)} Import JSON
-                  <input type="file" id="inpImportJSON" accept=".json" style="display:none;"/>
+          <!-- Kartu 3: Tampilan, Mata Uang & Siklus -->
+          <div class="sketch-card anim-stagger-pop" style="padding:18px; display:grid; gap:14px;">
+            <div class="font-hand" style="font-size:1.25rem; font-weight:900;">3. Tampilan, Mata Uang &amp; Siklus</div>
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <div>
+                <strong>Mode Dark Notebook</strong>
+                <div style="font-size:0.82rem; color:var(--ink-muted);">Ubah tema kertas krem menjadi buku tulis gelap</div>
+              </div>
+              <label class="sketch-switch" id="switchDarkWrap">
+                <input type="checkbox" id="chkDarkMode" ${state.profile.darkMode ? 'checked' : ''}/>
+                <span class="sketch-slider"><span class="sketch-knob"></span></span>
+              </label>
+            </div>
+
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+              <div>
+                <strong>Mata Uang Utama</strong>
+                <div style="font-size:0.82rem; color:var(--ink-muted);">Seluruh tampilan, grafik, dan struk menyesuaikan otomatis</div>
+              </div>
+              <select id="selCurrency" class="sketch-input" style="max-width:210px;">
+                ${Object.values(fin.CURRENCIES).map((c) => `<option value="${c.code}" ${(state.profile.currency || 'IDR') === c.code ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}
+              </select>
+            </div>
+
+            <div>
+              <strong>Nama Pemilik Buku</strong>
+              <div style="display:flex; gap:8px; margin-top:6px;">
+                <input id="inpProfileName" class="sketch-input" value="${esc(state.profile.name || '')}" placeholder="Nama kamu"/>
+                <button id="btnSaveProfile" class="sketch-btn">Simpan</button>
+              </div>
+            </div>
+
+            <div>
+              <strong>Siklus Tanggal Gajian</strong>
+              <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:6px;">
+                <input id="inpPaydayDay" type="number" min="1" max="31" class="sketch-input" style="max-width:110px;" value="${state.profile.paydayDay || 25}" ${state.profile.paydayEndOfMonth ? 'disabled' : ''}/>
+                <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;">
+                  <input type="checkbox" id="chkPaydayEOM" ${state.profile.paydayEndOfMonth ? 'checked' : ''}/> Akhir Bulan
                 </label>
+                <button id="btnSavePayday" class="sketch-btn">Terapkan</button>
               </div>
+            </div>
 
-              <hr class="dashed-divider"/>
-              <div style="text-align:center; font-size:0.84rem; color:var(--ink-muted);">
-                <strong>Uwang v1.1.0</strong> &bull; &copy; 2026 Uwang Harianku
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+              <div>
+                <strong>Jadwal Pengingat Otomatis</strong>
+                <div style="font-size:0.82rem; color:var(--ink-muted);">Jam notifikasi status bar jika belum mencatat transaksi hari ini</div>
               </div>
+              <select id="selReminderHour" class="sketch-input" style="max-width:190px;">
+                <option value="-1" ${Number(state.profile.reminderHour) === -1 ? 'selected' : ''}>Nonaktif</option>
+                ${[7,8,9,12,15,18,19,20,21,22].map((h) => {
+                  const curH = state.profile.reminderHour !== undefined ? Number(state.profile.reminderHour) : 20;
+                  const lbl = `${String(h).padStart(2, '0')}:00`;
+                  return `<option value="${h}" ${curH === h ? 'selected' : ''}>Pukul ${lbl}</option>`;
+                }).join('')}
+              </select>
+            </div>
+          </div>
+
+          <!-- Kartu 4: Data & Kategori -->
+          <div class="sketch-card anim-stagger-pop" style="padding:18px; display:grid; gap:14px;">
+            <div class="font-hand" style="font-size:1.25rem; font-weight:900;">4. Data &amp; Kategori</div>
+            <div>
+              <strong>Tambah Kategori Kustom</strong>
+              <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:6px;">
+                <input id="inpNewCatName" class="sketch-input" style="flex:1; min-width:150px;" placeholder="Nama kategori (mis. Kopi)"/>
+                <select id="selNewCatType" class="sketch-input" style="max-width:150px;">
+                  <option value="expense">Pengeluaran</option>
+                  <option value="income">Pemasukan</option>
+                  <option value="saving">Saving</option>
+                </select>
+                <button id="btnAddCat" class="sketch-btn sketch-btn-primary">${ic('plus', 17)} Tambah</button>
+              </div>
+            </div>
+
+            <div style="display:flex; gap:10px; flex-wrap:wrap;">
+              <button id="btnExportJSONSettings" class="sketch-btn">${ic('download', 17)} Export JSON</button>
+              <label class="sketch-btn" style="cursor:pointer;">
+                ${ic('upload', 17)} Import JSON
+                <input type="file" id="inpImportJSON" accept=".json" style="display:none;"/>
+              </label>
+              <button id="btnResetAllData" class="sketch-btn sketch-btn-danger">${ic('trash', 16)} Mulai dari Nol</button>
+            </div>
+
+            <div style="text-align:center; font-size:0.84rem; color:var(--ink-muted); padding-top:4px;">
+              <strong>Uwang v1.1.0</strong> &bull; &copy; 2026 Uwang Harianku
             </div>
           </div>
         </div>
@@ -1143,6 +1207,7 @@
           <h3 class="font-hand" style="margin:0; font-size:1.45rem;">${isEdit ? 'Edit Catatan' : 'Catat Keuangan'}</h3>
           <div style="display:flex; gap:6px; align-items:center;">
             ${!isEdit ? `
+              <button type="button" id="btnVoiceInput" class="sketch-btn" style="min-height:34px; padding:4px 9px; font-size:0.82rem; background:#FFF3BF; color:#1E1E24;" title="Input Cepat Pakai Suara">${ic('mic', 15)} Suara</button>
               <button type="button" id="btnScanCameraLive" class="sketch-btn" style="min-height:34px; padding:4px 9px; font-size:0.82rem;" title="Kamera Langsung">${ic('camera', 15)} Kamera</button>
               <label class="sketch-btn" style="min-height:34px; padding:4px 9px; font-size:0.82rem; cursor:pointer;" title="Pilih dari Galeri">
                 ${ic('upload', 15)} Galeri
@@ -1251,7 +1316,23 @@
         stBox.textContent = 'Membaca struk belanja secara otomatis...';
         try {
           if (!window.Tesseract) {
-            stBox.textContent = 'Mesin OCR butuh koneksi internet saat pertama kali dimuat.';
+            stBox.textContent = 'Mengunduh mesin OCR struk (sekali saja)...';
+            const loadScript = (url) => new Promise((resolve, reject) => {
+              const sc = document.createElement('script');
+              sc.src = url;
+              sc.async = true;
+              sc.onload = () => resolve(true);
+              sc.onerror = () => reject(new Error('load failed'));
+              document.head.appendChild(sc);
+            });
+            try {
+              await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js');
+            } catch (_) {
+              await loadScript('https://unpkg.com/tesseract.js@5/dist/tesseract.min.js').catch(() => {});
+            }
+          }
+          if (!window.Tesseract) {
+            stBox.textContent = 'Gagal memuat mesin OCR. Pastikan koneksi internet aktif & tidak diblokir.';
             return;
           }
           const res = await window.Tesseract.recognize(source, 'ind+eng').catch(() => window.Tesseract.recognize(source, 'eng'));
@@ -1306,6 +1387,59 @@
       }
       if ($('#btnStopCamera')) $('#btnStopCamera').onclick = stopLiveCamera;
 
+      if ($('#btnVoiceInput')) {
+        $('#btnVoiceInput').onclick = () => {
+          const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+          const stBox = $('#scanReceiptStatus');
+          if (!SR) {
+            if (stBox) {
+              stBox.style.display = 'block';
+              stBox.textContent = 'Browser/pratinjau ini belum mendukung input suara. Coba langsung di Chrome HP saat sudah online.';
+            }
+            showToast('Input suara butuh Chrome / Safari yang mendukung mikrofon.', true);
+            return;
+          }
+          try {
+            const rec = new SR();
+            rec.lang = 'id-ID';
+            rec.interimResults = false;
+            rec.maxAlternatives = 1;
+            if (stBox) {
+              stBox.style.display = 'block';
+              stBox.textContent = 'Mendengarkan... Ucapkan misal: "Makan siang 35 ribu pakai GoPay"';
+            }
+            rec.onresult = (ev) => {
+              const spoken = ev.results && ev.results[0] && ev.results[0][0] ? ev.results[0][0].transcript : '';
+              const parsed = window.Uwang.Finance.parseVoiceTransaction(spoken, state);
+              if (parsed.type !== type) {
+                renderForm(parsed.type);
+              }
+              setTimeout(() => {
+                if (parsed.amount > 0 && $('#inpTxAmount')) $('#inpTxAmount').value = parsed.amount;
+                if (parsed.walletId && $('#selTxWallet')) $('#selTxWallet').value = parsed.walletId;
+                if (parsed.categoryId && $('#selTxCat')) $('#selTxCat').value = parsed.categoryId;
+                if (parsed.note && $('#inpTxNote')) $('#inpTxNote').value = parsed.note;
+                const sb = $('#scanReceiptStatus');
+                if (sb) {
+                  sb.style.display = 'block';
+                  sb.textContent = `Suara terbaca: "${spoken}"`;
+                }
+                showToast('Catatan suara berhasil diisi!');
+              }, 30);
+            };
+            rec.onerror = () => {
+              if (stBox) {
+                stBox.style.display = 'block';
+                stBox.textContent = 'Mikrofon tidak diizinkan atau tidak terdengar. Silakan ketik manual.';
+              }
+            };
+            rec.start();
+          } catch (_) {
+            showToast('Gagal mengaktifkan mikrofon.', true);
+          }
+        };
+      }
+
       $('#txForm').onsubmit = (e) => {
         e.preventDefault();
         const amt = window.Uwang.Finance.evalMiniCalc($('#inpTxAmount').value);
@@ -1333,8 +1467,23 @@
         triggerPrimarySlashFX($('#btnSubmitTx'), isEdit ? 'Diperbarui!' : (type === 'income' ? 'CHA-CHING!' : 'ズバッ! Tercatat!'));
         if (!isEdit) triggerCoinBurst(type === 'income' || type === 'saving');
         persistState();
-        modal.classList.remove('active');
-        showToast(isEdit ? 'Catatan berhasil diperbarui!' : 'Transaksi berhasil dicatat!');
+        modal.classList.remove('active', 'open');
+        let toastMsg = isEdit ? 'Catatan berhasil diperbarui!' : 'Transaksi berhasil dicatat!';
+        let toastErr = false;
+        if (txData.type === 'expense' && txData.categoryId) {
+          const catObj = state.categories.find((c) => c.id === txData.categoryId);
+          if (catObj && catObj.limit > 0) {
+            const mSum = window.Uwang.Finance.getMonthlySummary(state, txData.date.slice(0, 7));
+            const bSt = window.Uwang.Finance.getBudgetStatus(mSum.byCategory[catObj.id] || 0, catObj.limit);
+            if (bSt.cls === 'status-danger') {
+              toastMsg = `Peringatan Tuan Krabs! ${catObj.name} sudah ${bSt.pct}% (melebihi batas)!`;
+              toastErr = true;
+            } else if (bSt.cls === 'status-warn') {
+              toastMsg = `Waspada! Anggaran ${catObj.name} sudah mencapai ${bSt.pct}%.`;
+            }
+          }
+        }
+        showToast(toastMsg, toastErr);
         const mood = window.Uwang.Mascot.getOverallMood(state, currentYearMonth);
         window.Uwang.Mascot.triggerKrabsReaction(
           $('#mobileMascot') || $('#sidebarMascot'),
@@ -1473,7 +1622,29 @@
     }
   }
 
+  async function ensureDefaultSystemNotification() {
+    if (typeof Notification === 'undefined') return 'unsupported';
+    if (Notification.permission === 'default') {
+      try {
+        const perm = await Notification.requestPermission();
+        return perm;
+      } catch (_) {
+        return Notification.permission;
+      }
+    }
+    return Notification.permission;
+  }
+
   function check24HourReminder() {
+    if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+      ensureDefaultSystemNotification();
+    }
+    if (window.Uwang.DriveSync.isAdmin() && adminRequestsCache.length === 0) {
+      window.Uwang.DriveSync.listAccessRequests().then((list) => {
+        adminRequestsCache = list || [];
+        renderNavChrome();
+      }).catch(() => {});
+    }
     if (notifShownSession || !state) return;
     const info = window.Uwang.Finance.hasTxInLast24Hours(state);
     if (info.needsReminder) {
@@ -1486,21 +1657,35 @@
         );
       }, 650);
       try {
-        const lastPush = Number(localStorage.getItem('uwang_last_sys_notif') || '0');
-        if (Date.now() - lastPush >= 24 * 60 * 60 * 1000 && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-          localStorage.setItem('uwang_last_sys_notif', String(Date.now()));
+        const remHour = state.profile.reminderHour !== undefined ? Number(state.profile.reminderHour) : 20;
+        const nowD = new Date();
+        const todayStr = nowD.toISOString().slice(0, 10);
+        const lastPushDate = localStorage.getItem('uwang_last_sys_notif_date') || '';
+        if (remHour >= 0 && nowD.getHours() >= remHour && lastPushDate !== todayStr && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+          localStorage.setItem('uwang_last_sys_notif_date', todayStr);
           sendSystemNotification('Uwang Harianku — Pengingat Tuan Krabs', 'Sudah 1x24 jam belum ada catatan keuangan! Yuk catat transaksi hari ini.');
         }
       } catch (_) {}
     }
   }
 
-  function openNotifModal() {
+  async function openNotifModal() {
     const modal = $('#modalBackdrop');
     const body = $('#modalBody');
     const fin = window.Uwang.Finance;
     const notifInfo = fin.hasTxInLast24Hours(state);
     const payday = fin.getPaydayInfo(state, currentYearMonth);
+    const isAdmin = window.Uwang.DriveSync.isAdmin();
+
+    if (isAdmin) {
+      try {
+        adminRequestsCache = await window.Uwang.DriveSync.listAccessRequests();
+        renderNavChrome();
+      } catch (_) {}
+    }
+    const pendingReqs = isAdmin ? adminRequestsCache.filter((r) => r.status === 'pending') : [];
+    const perm = typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
+    const permLabel = perm === 'granted' ? 'Aktif di Status Bar' : (perm === 'denied' ? 'Diblokir Browser' : (perm === 'default' ? 'Menunggu Izin' : 'Tidak Didukung'));
 
     body.innerHTML = `
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
@@ -1508,6 +1693,23 @@
         <button id="btnCloseModal" class="sketch-btn" style="min-height:34px; padding:4px 10px;">✕</button>
       </div>
       <div style="display:grid; gap:10px;">
+        ${isAdmin ? `
+          <div class="sketch-card" style="padding:12px; background:var(--stabilo-soft);">
+            <div style="font-weight:900; margin-bottom:6px;">Permintaan Akses Masuk (Email)</div>
+            ${pendingReqs.length === 0 ? `<p style="margin:0; font-size:0.84rem; color:var(--ink-muted);">Tidak ada permintaan email login yang menunggu persetujuan.</p>` : pendingReqs.map((req) => `
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 0; border-top:1px dashed var(--ink-muted);">
+                <div style="min-width:0;">
+                  <div style="font-weight:800; font-size:0.86rem; overflow:hidden; text-overflow:ellipsis;">${esc(req.email)}</div>
+                  <div style="font-size:0.78rem; color:var(--ink-muted);">${esc(req.name || 'Pengguna Baru')}</div>
+                </div>
+                <div style="display:flex; gap:5px; flex-shrink:0;">
+                  <button class="sketch-btn sketch-btn-primary admin-approve-btn" data-uid="${esc(req.id)}" data-email="${esc(req.email)}" data-name="${esc(req.name || '')}" style="min-height:30px; padding:3px 9px; font-size:0.8rem;">Setujui</button>
+                  <button class="sketch-btn sketch-btn-danger admin-reject-btn" data-uid="${esc(req.id)}" data-email="${esc(req.email)}" style="min-height:30px; padding:3px 9px; font-size:0.8rem;">Tolak</button>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        ` : ''}
         ${notifInfo.needsReminder ? `
           <div class="sketch-card" style="padding:12px; background:var(--stabilo); color:#1E1E24;">
             <div style="font-weight:900;">Pengingat Harian (1x24 Jam)</div>
@@ -1526,7 +1728,7 @@
         </div>
         <div class="sketch-card" style="padding:12px;">
           <div style="font-weight:800;">Notifikasi Panel HP / Browser</div>
-          <p style="margin:4px 0 8px; font-size:0.84rem; color:var(--ink-muted);">Status: <strong>${typeof Notification !== 'undefined' ? Notification.permission : 'unsupported'}</strong></p>
+          <p style="margin:4px 0 8px; font-size:0.84rem; color:var(--ink-muted);">Status: <strong id="sysNotifStatusLabel">${permLabel}</strong> • Jadwal: <strong>${Number(state.profile.reminderHour) === -1 ? "Nonaktif" : ("Pukul " + String(state.profile.reminderHour !== undefined ? state.profile.reminderHour : 20).padStart(2, "0") + ":00")}</strong></p>
           <button id="btnEnableSystemNotif" class="sketch-btn" style="min-height:34px; padding:4px 12px; font-size:0.86rem;">Aktifkan &amp; Tes Notifikasi Panel</button>
         </div>
       </div>
@@ -1536,6 +1738,19 @@
       $('#btnNotifCatatNow').onclick = () => {
         modal.classList.remove('active');
         openCatatModal('expense');
+      };
+    }
+    if ($('#btnEnableSystemNotif')) {
+      $('#btnEnableSystemNotif').onclick = async () => {
+        const resPerm = await ensureDefaultSystemNotification();
+        if (resPerm === 'granted') {
+          await sendSystemNotification('Uwang Harianku', 'Notifikasi status bar aktif! Pengingat Tuan Krabs siap menjaga keuanganmu.');
+          if ($('#sysNotifStatusLabel')) $('#sysNotifStatusLabel').textContent = 'Aktif di Status Bar';
+          showToast('Notifikasi status bar aktif!');
+        } else {
+          if ($('#sysNotifStatusLabel')) $('#sysNotifStatusLabel').textContent = resPerm === 'denied' ? 'Diblokir Browser' : 'Menunggu Izin';
+          showToast('Izinkan notifikasi di pengaturan browser agar muncul di status bar.', true);
+        }
       };
     }
     modal.classList.add('active');
@@ -1556,7 +1771,7 @@
         <button type="submit" class="sketch-btn sketch-btn-primary">Simpan Dompet</button>
       </form>
     `;
-    modal.classList.add('open');
+    modal.classList.add('active');
 
     $('#walletForm').onsubmit = (e) => {
       e.preventDefault();
@@ -1569,7 +1784,7 @@
         state.wallets.push({ id: `w_${Date.now()}`, name, icon: '', balance });
       }
       persistState();
-      modal.classList.remove('open');
+      modal.classList.remove('active', 'open');
       showToast('Dompet diperbarui!');
       renderView();
     };
@@ -1589,7 +1804,7 @@
         <button type="submit" class="sketch-btn sketch-btn-primary">Buat Celengan</button>
       </form>
     `;
-    modal.classList.add('open');
+    modal.classList.add('active');
 
     $('#goalForm').onsubmit = (e) => {
       e.preventDefault();
@@ -1601,7 +1816,7 @@
         saved: 0
       });
       persistState();
-      modal.classList.remove('open');
+      modal.classList.remove('active', 'open');
       showToast('Celengan impian dibuat!');
       renderView();
     };
@@ -1680,6 +1895,18 @@
       };
       sl.onchange = () => { persistState(); renderView(); };
     });
+    $$('.budget-num-input').forEach((inp) => {
+      inp.onchange = (e) => {
+        const cid = e.target.getAttribute('data-cid');
+        const cat = state.categories.find((c) => c.id === cid);
+        if (cat) {
+          cat.limit = Math.max(0, Number(e.target.value) || 0);
+          persistState();
+          showToast(`Batas ${cat.name} disimpan!`);
+          renderView();
+        }
+      };
+    });
 
     if ($('#btnAddGoal')) $('#btnAddGoal').onclick = () => openGoalModal();
     $$('.add-saving-goal-btn').forEach((b) => { b.onclick = () => openCatatModal('saving'); });
@@ -1736,6 +1963,10 @@
     });
 
     if ($('#btnExportPDF')) $('#btnExportPDF').onclick = () => window.Uwang.Export.exportPDFReport();
+    if ($('#btnExportExcel')) $('#btnExportExcel').onclick = () => {
+      window.Uwang.Export.exportExcel(state, currentYearMonth);
+      showToast('Laporan Excel (.xls) diunduh!');
+    };
     if ($('#btnExportPNG')) $('#btnExportPNG').onclick = () => {
       window.Uwang.Export.exportReceiptPNG(state, currentYearMonth);
       showToast('Struk HD PNG diunduh!');
@@ -1783,6 +2014,13 @@
       };
       el.onmouseenter = showTip;
     });
+    if ($('#selReminderHour')) {
+      $('#selReminderHour').onchange = (e) => {
+        state.profile.reminderHour = Number(e.target.value);
+        persistState();
+        showToast(state.profile.reminderHour === -1 ? 'Pengingat otomatis dinonaktifkan.' : `Pengingat diatur pukul ${String(state.profile.reminderHour).padStart(2, '0')}:00!`);
+      };
+    }
     if ($('#selCurrency')) {
       $('#selCurrency').onchange = (e) => {
         state.profile.currency = e.target.value || 'IDR';
@@ -1811,6 +2049,7 @@
           return;
         }
         state.profile.pinHash = await window.Uwang.DB.hashPin(val);
+        state.profile.pinUserSet = true;
         state.profile.pinLength = 6;
         state.profile.pinEnabled = true;
         delete state.profile.pinCode;
@@ -1818,6 +2057,47 @@
         persistState();
         showToast('PIN 6 digit berhasil disimpan & diaktifkan!');
         renderView();
+      };
+    }
+    if ($('#btnDeletePin')) {
+      $('#btnDeletePin').onclick = () => {
+        state.profile.pinHash = '';
+        state.profile.pinEnabled = false;
+        state.profile.pinUserSet = false;
+        state.profile.biometricEnabled = false;
+        delete state.profile.pinCode;
+        pinUnlockedThisSession = true;
+        persistState();
+        showToast('PIN berhasil dihapus. Kunci layar dinonaktifkan.');
+        renderView();
+      };
+    }
+    if ($('#btnResetAllData')) {
+      $('#btnResetAllData').onclick = () => {
+        const modal = $('#modalBackdrop');
+        const body = $('#modalBody');
+        body.innerHTML = `
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+            <h3 class="font-hand" style="margin:0; font-size:1.4rem;">Mulai Catatan dari Nol?</h3>
+            <button type="button" id="btnCloseModal" class="sketch-btn" style="min-height:34px; padding:4px 10px;">✕</button>
+          </div>
+          <p style="font-size:0.9rem; margin:0 0 14px;">Semua transaksi contoh &amp; saldo dompet akan dikosongkan ke 0 agar kamu bisa mulai bersih dari awal. Akun Google &amp; PIN kamu tetap aman.</p>
+          <div style="display:flex; gap:8px; justify-content:flex-end;">
+            <button type="button" id="btnCancelResetData" class="sketch-btn">Batal</button>
+            <button type="button" id="btnConfirmResetData" class="sketch-btn sketch-btn-danger">Ya, Kosongkan Data</button>
+          </div>
+        `;
+        $('#btnCancelResetData').onclick = () => modal.classList.remove('active', 'open');
+        $('#btnConfirmResetData').onclick = () => {
+          state.transactions = [];
+          state.wallets = (state.wallets || []).map((w) => Object.assign({}, w, { balance: 0 }));
+          state.goals = (state.goals || []).map((g) => Object.assign({}, g, { saved: 0 }));
+          persistState();
+          modal.classList.remove('active', 'open');
+          showToast('Data berhasil dikosongkan! Siap mulai dari nol.');
+          renderView();
+        };
+        modal.classList.add('active');
       };
     }
     if ($('#btnAdminRefresh')) {
@@ -2108,9 +2388,9 @@
       })();
       return;
     }
-    if (t.closest('#btnCloseModal')) {
+    if (t.closest('#btnCloseModal') || t === $('#modalBackdrop')) {
       const m = $('#modalBackdrop');
-      if (m) m.classList.remove('active');
+      if (m) m.classList.remove('active', 'open');
       return;
     }
   });

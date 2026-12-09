@@ -285,6 +285,124 @@
     return { needsReminder: diffHours >= 24, hoursSinceLast: Math.floor(diffHours) };
   }
 
+  function parseVoiceTransaction(transcript, state) {
+    const raw = String(transcript || '').trim();
+    const low = raw.toLowerCase();
+
+    let type = 'expense';
+    if (/\b(gaji|pemasukan|terima|dapat|masuk|bonus|jual)\b/.test(low)) type = 'income';
+    else if (/\b(tabung|nabung|simpan|saving|celengan)\b/.test(low)) type = 'saving';
+    else if (/\b(transfer|pindah|kirim ke)\b/.test(low)) type = 'transfer';
+
+    let amount = 0;
+    const jtMatch = low.match(/(\d+(?:[.,]\d+)?)\s*(juta|jt)\b/);
+    const rbMatch = low.match(/(\d+(?:[.,]\d+)?)\s*(ribu|rb|k)\b/);
+    const numMatch = low.match(/\b(\d[\d.,]*)\b/);
+    if (jtMatch) {
+      amount = Math.round(parseFloat(jtMatch[1].replace(',', '.')) * 1000000);
+    } else if (rbMatch) {
+      amount = Math.round(parseFloat(rbMatch[1].replace(',', '.')) * 1000);
+    } else if (numMatch) {
+      const cleaned = numMatch[1].replace(/[.,](?=\d{3}\b)/g, '').replace(',', '.');
+      amount = Math.round(parseFloat(cleaned) || 0);
+    } else {
+      const words = { sepuluh: 10, sebelas: 11, dua: 2, tiga: 3, empat: 4, lima: 5, enam: 6, tujuh: 7, delapan: 8, sembilan: 9, seratus: 100, setengah: 0.5 };
+      for (const [w, val] of Object.entries(words)) {
+        if (low.includes(w + ' juta')) { amount = val * 1000000; break; }
+        if (low.includes(w + ' puluh ribu')) { amount = val * 10000; break; }
+        if (low.includes(w + ' ribu')) { amount = val * 1000; break; }
+      }
+    }
+
+    let walletId = '';
+    if (state && Array.isArray(state.wallets)) {
+      const wMatch = state.wallets.find((w) => {
+        const wn = w.name.toLowerCase();
+        return low.includes(wn) || (wn === 'cash' && (low.includes('tunai') || low.includes('kas')));
+      });
+      if (wMatch) walletId = wMatch.id;
+    }
+
+    let categoryId = '';
+    if (state && Array.isArray(state.categories)) {
+      const catMatches = state.categories.filter((c) => c.type === type || type === 'transfer');
+      const kwMap = [
+        ['c_makan', ['makan', 'kopi', 'minum', 'jajan', 'sarapan', 'siang', 'malam', 'bakso', 'mie', 'nasi']],
+        ['c_transport', ['bensin', 'ojek', 'gojek', 'grab', 'parkir', 'tol', 'transport', 'bus', 'kereta']],
+        ['c_tagihan', ['listrik', 'air', 'internet', 'wifi', 'pulsa', 'kuota', 'tagihan', 'kos', 'cicilan']],
+        ['c_care', ['sabun', 'skincare', 'potong rambut', 'obat', 'care']],
+        ['c_keluarga', ['keluarga', 'anak', 'istri', 'ortu', 'ibu', 'ayah']],
+        ['c_gaji', ['gaji', 'upah']],
+        ['c_bonus', ['bonus', 'thr', 'komisi']]
+      ];
+      for (const [cid, kws] of kwMap) {
+        if (kws.some((k) => low.includes(k))) {
+          const found = catMatches.find((c) => c.id === cid);
+          if (found) { categoryId = found.id; break; }
+        }
+      }
+      if (!categoryId) {
+        const direct = catMatches.find((c) => low.includes(c.name.toLowerCase()));
+        if (direct) categoryId = direct.id;
+      }
+    }
+
+    return { type, amount, walletId, categoryId, note: raw.slice(0, 60) };
+  }
+
+  function getFinancialHealthAndLeaks(state, yearMonth) {
+    const summary = getMonthlySummary(state, yearMonth);
+    const cur = getCurrencyInfo(state);
+    const smallThreshold = cur.code === 'IDR' ? 50000 : (cur.code === 'JPY' ? 500 : 10);
+
+    const savingRate = summary.income > 0
+      ? Math.round(((summary.income - summary.expense) / summary.income) * 100)
+      : (summary.saving > 0 ? 20 : 0);
+
+    const expenseCats = (state.categories || []).filter((c) => c.type === 'expense' && c.limit > 0);
+    let overCount = 0;
+    let warnCount = 0;
+    expenseCats.forEach((c) => {
+      const st = getBudgetStatus(summary.byCategory[c.id] || 0, c.limit);
+      if (st.cls === 'status-danger') overCount += 1;
+      else if (st.cls === 'status-warn') warnCount += 1;
+    });
+
+    let score = 60;
+    if (summary.income > 0) {
+      if (savingRate >= 30) score += 25;
+      else if (savingRate >= 15) score += 15;
+      else if (savingRate >= 0) score += 5;
+      else score -= 20;
+    } else if (summary.expense === 0) {
+      score += 10;
+    }
+    score -= overCount * 15;
+    score -= warnCount * 6;
+    if (hasTxInLast24Hours(state) && !hasTxInLast24Hours(state).needsReminder) score += 10;
+    score = Math.max(0, Math.min(100, score));
+
+    const grade = score >= 80 ? 'Sangat Sehat' : score >= 60 ? 'Cukup Sehat' : score >= 40 ? 'Perlu Rem' : 'Kritis';
+
+    // Deteksi Bocor Halus (small recurring expenses <= smallThreshold, >= 2 times)
+    const groups = {};
+    const catMap = Object.fromEntries((state.categories || []).map((c) => [c.id, c.name]));
+    summary.list.filter((t) => t.type === 'expense' && t.amount > 0 && t.amount <= smallThreshold).forEach((t) => {
+      const label = (t.note && t.note.trim()) ? t.note.trim() : (catMap[t.categoryId] || 'Jajan Kecil');
+      const key = label.toLowerCase();
+      if (!groups[key]) groups[key] = { label, count: 0, total: 0 };
+      groups[key].count += 1;
+      groups[key].total += t.amount;
+    });
+    const leaks = Object.values(groups)
+      .filter((g) => g.count >= 2)
+      .sort((a, b) => b.total - a.total)
+      .slice(0, 5);
+    const totalLeak = leaks.reduce((acc, g) => acc + g.total, 0);
+
+    return { score, grade, savingRate, overCount, warnCount, leaks, totalLeak, smallThreshold };
+  }
+
   window.Uwang.Finance = {
     CURRENCIES,
     getCurrencyInfo,
@@ -300,6 +418,8 @@
     applyTransaction,
     deleteTransaction,
     editTransaction,
-    hasTxInLast24Hours
+    hasTxInLast24Hours,
+    parseVoiceTransaction,
+    getFinancialHealthAndLeaks
   };
 })();
