@@ -1,18 +1,53 @@
 (function () {
   window.Uwang = window.Uwang || {};
 
-  function formatRupiah(amount, privacyMode = false) {
-    if (privacyMode) return 'Rp •••••••';
-    const num = Math.round(Number(amount) || 0);
+  const CURRENCIES = {
+    IDR: { code: 'IDR', symbol: 'Rp', locale: 'id-ID', decimals: 0, label: 'Rupiah (Rp)' },
+    USD: { code: 'USD', symbol: '$', locale: 'en-US', decimals: 2, label: 'US Dollar ($)' },
+    SGD: { code: 'SGD', symbol: 'S$', locale: 'en-SG', decimals: 2, label: 'Singapore Dollar (S$)' },
+    MYR: { code: 'MYR', symbol: 'RM', locale: 'ms-MY', decimals: 2, label: 'Ringgit (RM)' },
+    JPY: { code: 'JPY', symbol: '¥', locale: 'ja-JP', decimals: 0, label: 'Yen (¥)' },
+    EUR: { code: 'EUR', symbol: '€', locale: 'de-DE', decimals: 2, label: 'Euro (€)' }
+  };
+
+  function getCurrencyInfo(state, overrideCode) {
+    const code = overrideCode || (state && state.profile && state.profile.currency) || (window.Uwang.AppState && window.Uwang.AppState.profile && window.Uwang.AppState.profile.currency) || 'IDR';
+    return CURRENCIES[code] || CURRENCIES.IDR;
+  }
+
+  function formatRupiah(amount, privacyMode = false, currencyCode) {
+    const cur = getCurrencyInfo(null, currencyCode);
+    if (privacyMode) return `${cur.symbol} •••••••`;
+    const num = Number(amount) || 0;
     const sign = num < 0 ? '-' : '';
-    return `${sign}Rp ${Math.abs(num).toLocaleString('id-ID')}`;
+    const absVal = Math.abs(num);
+    const formatted = cur.decimals === 0
+      ? Math.round(absVal).toLocaleString(cur.locale)
+      : absVal.toLocaleString(cur.locale, { minimumFractionDigits: 0, maximumFractionDigits: cur.decimals });
+    return cur.symbol === '$' || cur.symbol === '¥' || cur.symbol === '€'
+      ? `${sign}${cur.symbol}${formatted}`
+      : `${sign}${cur.symbol} ${formatted}`;
+  }
+
+  function formatCompact(amount, currencyCode) {
+    const cur = getCurrencyInfo(null, currencyCode);
+    const val = Math.abs(Number(amount) || 0);
+    if (val === 0) return `${cur.symbol} 0`;
+    if (cur.code === 'IDR') {
+      if (val >= 1e9) return `Rp ${(val / 1e9).toFixed(1).replace('.0', '')}M`;
+      if (val >= 1e6) return `Rp ${(val / 1e6).toFixed(1).replace('.0', '')}jt`;
+      if (val >= 1e3) return `Rp ${Math.round(val / 1e3)}rb`;
+      return `Rp ${Math.round(val)}`;
+    }
+    if (val >= 1e6) return `${cur.symbol}${(val / 1e6).toFixed(1).replace('.0', '')}M`;
+    if (val >= 1e3) return `${cur.symbol}${(val / 1e3).toFixed(1).replace('.0', '')}k`;
+    return `${cur.symbol}${Math.round(val)}`;
   }
 
   function evalMiniCalc(expr) {
     const cleaned = String(expr || '').replace(/[^0-9+\-*/.()]/g, '');
     if (!cleaned) return 0;
     try {
-      // Safe arithmetic evaluator without eval()
       const tokens = cleaned.match(/(\d+(\.\d+)?|[+\-*/()])/g);
       if (!tokens) return 0;
       let pos = 0;
@@ -78,9 +113,37 @@
       } else if (tx.type === 'saving') {
         saving += amt;
       }
-      // tx.type === 'transfer' sengaja TIDAK dihitung ke income/expense!
     }
     return { income, expense, saving, byCategory, list };
+  }
+
+  function getDailySeries(state, yearMonth) {
+    const [yr, mo] = yearMonth.split('-').map(Number);
+    const daysInMonth = new Date(yr, mo, 0).getDate();
+    const list = getMonthTransactions(state, yearMonth);
+    const buckets = [
+      { label: '1-5', start: 1, end: 5 },
+      { label: '6-10', start: 6, end: 10 },
+      { label: '11-15', start: 11, end: 15 },
+      { label: '16-20', start: 16, end: 20 },
+      { label: '21-25', start: 21, end: 25 },
+      { label: `26-${daysInMonth}`, start: 26, end: daysInMonth }
+    ];
+    return buckets.map((b) => {
+      let income = 0;
+      let expense = 0;
+      let saving = 0;
+      for (const tx of list) {
+        const day = Number((tx.date || '').split('-')[2]) || 1;
+        if (day >= b.start && day <= b.end) {
+          const amt = Number(tx.amount) || 0;
+          if (tx.type === 'income') income += amt;
+          else if (tx.type === 'expense') expense += amt;
+          else if (tx.type === 'saving') saving += amt;
+        }
+      }
+      return { label: b.label, income, expense, saving };
+    });
   }
 
   function getPaydayInfo(state, yearMonth) {
@@ -122,6 +185,7 @@
     const newTx = {
       id: tx.id || `tx_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       date: tx.date || new Date().toISOString().slice(0, 10),
+      createdAt: tx.createdAt || Date.now(),
       type: tx.type,
       categoryId: tx.categoryId || '',
       walletId: tx.walletId,
@@ -181,15 +245,61 @@
     return true;
   }
 
+  function editTransaction(state, txId, updates) {
+    const idx = state.transactions.findIndex((t) => t.id === txId);
+    if (idx === -1) return false;
+    const oldTx = { ...state.transactions[idx] };
+    // Reverse old effect
+    deleteTransaction(state, txId);
+    // Apply updated transaction preserving id & createdAt
+    const merged = {
+      ...oldTx,
+      ...updates,
+      id: oldTx.id,
+      createdAt: oldTx.createdAt || Date.now()
+    };
+    const res = applyTransaction(state, merged);
+    if (!res) {
+      // Rollback if invalid
+      applyTransaction(state, oldTx);
+      return false;
+    }
+    return res;
+  }
+
+  function hasTxInLast24Hours(state) {
+    const txs = state.transactions || [];
+    if (txs.length === 0) return { needsReminder: true, hoursSinceLast: 24 };
+    const now = Date.now();
+    let latestMs = 0;
+    for (const tx of txs) {
+      let ms = Number(tx.createdAt) || 0;
+      if (!ms && tx.date) {
+        const parsed = Date.parse(`${tx.date}T12:00:00`);
+        if (!Number.isNaN(parsed)) ms = parsed;
+      }
+      if (ms > latestMs) latestMs = ms;
+    }
+    if (!latestMs) return { needsReminder: true, hoursSinceLast: 24 };
+    const diffHours = (now - latestMs) / (1000 * 60 * 60);
+    return { needsReminder: diffHours >= 24, hoursSinceLast: Math.floor(diffHours) };
+  }
+
   window.Uwang.Finance = {
+    CURRENCIES,
+    getCurrencyInfo,
     formatRupiah,
+    formatCompact,
     evalMiniCalc,
     getTotalAsset,
     getMonthTransactions,
     getMonthlySummary,
+    getDailySeries,
     getPaydayInfo,
     getBudgetStatus,
     applyTransaction,
-    deleteTransaction
+    deleteTransaction,
+    editTransaction,
+    hasTxInLast24Hours
   };
 })();

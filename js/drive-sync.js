@@ -1,6 +1,9 @@
 (function () {
   window.Uwang = window.Uwang || {};
 
+  const ADMIN_EMAIL = 'imammamim06@gmail.com';
+  const ADMIN_WA = '6281776372342';
+
   const FIREBASE_CONFIG = {
     apiKey: 'AIzaSyBRBXq3uQw3noZvKj1cPMymaRxtdKqA76s',
     authDomain: 'uwangapp.firebaseapp.com',
@@ -14,11 +17,96 @@
   let fbAuth = null;
   let fbDb = null;
   let currentUser = null;
+  let accessStatus = 'guest'; // 'guest' | 'approved' | 'pending' | 'rejected'
   let syncTimer = null;
   let onStatusChange = () => {};
 
   function setStatusListener(cb) {
     onStatusChange = cb;
+  }
+
+  function isAdmin() {
+    return Boolean(currentUser && (currentUser.email || '').toLowerCase() === ADMIN_EMAIL);
+  }
+
+  async function checkUserAccess(user) {
+    if (!user || !fbDb) return { status: 'guest', isAdmin: false };
+    const email = (user.email || '').toLowerCase();
+    if (email === ADMIN_EMAIL) {
+      return { status: 'approved', isAdmin: true };
+    }
+    try {
+      const allowSnap = await fbDb.collection('allowed_users').doc(email).get();
+      if (allowSnap.exists) {
+        const d = allowSnap.data() || {};
+        if (d.active === true) return { status: 'approved', isAdmin: false };
+        return { status: 'rejected', isAdmin: false };
+      }
+      await fbDb.collection('access_requests').doc(user.uid).set({
+        uid: user.uid,
+        email,
+        name: user.displayName || 'Pengguna Baru',
+        status: 'pending',
+        requestedAt: Date.now()
+      }, { merge: true });
+      return { status: 'pending', isAdmin: false };
+    } catch (_) {
+      return { status: 'pending', isAdmin: false };
+    }
+  }
+
+  function getWhatsAppApprovalUrl() {
+    const email = (currentUser && currentUser.email) || '-';
+    const name = (currentUser && currentUser.displayName) || 'Pengguna Baru';
+    const text = `Halo Admin Uwang Harianku, saya ingin mengajukan izin akses aplikasi.\nNama: ${name}\nEmail: ${email}`;
+    return `https://wa.me/${ADMIN_WA}?text=${encodeURIComponent(text)}`;
+  }
+
+  async function listAccessRequests() {
+    if (!isAdmin() || !fbDb) return [];
+    try {
+      const snap = await fbDb.collection('access_requests').orderBy('requestedAt', 'desc').limit(50).get();
+      return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    } catch (_) {
+      return [];
+    }
+  }
+
+  async function approveUser(uid, email, name) {
+    if (!isAdmin() || !fbDb || !email) return false;
+    const cleanEmail = email.toLowerCase();
+    await fbDb.collection('allowed_users').doc(cleanEmail).set({
+      active: true,
+      uid: uid || '',
+      email: cleanEmail,
+      name: name || '',
+      approvedAt: Date.now()
+    }, { merge: true });
+    if (uid) {
+      await fbDb.collection('access_requests').doc(uid).set({
+        status: 'approved',
+        updatedAt: Date.now()
+      }, { merge: true });
+    }
+    return true;
+  }
+
+  async function rejectUser(uid, email) {
+    if (!isAdmin() || !fbDb || !email) return false;
+    const cleanEmail = email.toLowerCase();
+    await fbDb.collection('allowed_users').doc(cleanEmail).set({
+      active: false,
+      uid: uid || '',
+      email: cleanEmail,
+      updatedAt: Date.now()
+    }, { merge: true });
+    if (uid) {
+      await fbDb.collection('access_requests').doc(uid).set({
+        status: 'rejected',
+        updatedAt: Date.now()
+      }, { merge: true });
+    }
+    return true;
   }
 
   function initGoogleAuth(state) {
@@ -36,15 +124,24 @@
         fbAuth.onAuthStateChanged(async (user) => {
           currentUser = user || null;
           if (user) {
-            if (window.Uwang.AppState && window.Uwang.AppState.profile) {
-              window.Uwang.AppState.profile.name = (user.displayName || '').split(' ')[0] || window.Uwang.AppState.profile.name;
-              window.Uwang.AppState.profile.email = user.email || '';
-              window.Uwang.DB.saveState(window.Uwang.AppState);
+            try { localStorage.setItem('uwang_google_connected', '1'); } catch (_) {}
+            const access = await checkUserAccess(user);
+            accessStatus = access.status;
+            if (access.status === 'approved') {
+              if (window.Uwang.AppState && window.Uwang.AppState.profile) {
+                window.Uwang.AppState.profile.name = (user.displayName || '').split(' ')[0] || window.Uwang.AppState.profile.name;
+                window.Uwang.AppState.profile.email = user.email || '';
+                window.Uwang.DB.saveState(window.Uwang.AppState);
+              }
+              onStatusChange('connected', 'Cloud Terhubung');
+              await syncWithDrive(window.Uwang.AppState, true);
+            } else {
+              onStatusChange('access_update', access.status === 'rejected' ? 'Akses ditolak Admin' : 'Menunggu persetujuan Admin');
             }
-            onStatusChange('connected', 'Cloud Terhubung');
-            await syncWithDrive(window.Uwang.AppState, true);
           } else {
-            onStatusChange('disconnected', 'Mode Lokal');
+            accessStatus = 'guest';
+            try { localStorage.removeItem('uwang_google_connected'); } catch (_) {}
+            onStatusChange('disconnected', 'Belum Login');
           }
         });
       }
@@ -54,9 +151,22 @@
     }
   }
 
+  async function recheckAccess() {
+    if (!currentUser) return 'guest';
+    const access = await checkUserAccess(currentUser);
+    accessStatus = access.status;
+    if (access.status === 'approved') {
+      onStatusChange('connected', 'Akses disetujui! Selamat datang!');
+      await syncWithDrive(window.Uwang.AppState, true);
+    } else {
+      onStatusChange('access_update', access.status === 'rejected' ? 'Akses ditolak Admin' : 'Masih menunggu persetujuan Admin');
+    }
+    return accessStatus;
+  }
+
   async function signIn(state) {
     if (!fbAuth && !initGoogleAuth(state)) {
-      onStatusChange('offline', 'Mode Lokal (Firebase aktif di HTTPS / online)');
+      onStatusChange('offline', 'Firebase aktif saat dibuka di HTTPS (GitHub Pages)');
       return false;
     }
     try {
@@ -82,11 +192,42 @@
       if (fbAuth) await fbAuth.signOut();
     } catch (_) {}
     currentUser = null;
-    onStatusChange('disconnected', 'Mode Offline (Lokal)');
+    accessStatus = 'guest';
+    try { localStorage.removeItem('uwang_google_connected'); } catch (_) {}
+    onStatusChange('disconnected', 'Keluar dari akun Google');
+  }
+
+  async function verifyEmailForPinReset(state) {
+    if (!fbAuth && !initGoogleAuth(state)) {
+      return { ok: false, reason: 'Firebase aktif saat dibuka di HTTPS (GitHub Pages).' };
+    }
+    try {
+      const provider = new window.firebase.auth.GoogleAuthProvider();
+      const targetEmail = (currentUser && currentUser.email) || (state && state.profile && state.profile.email) || '';
+      if (targetEmail) {
+        provider.setCustomParameters({ login_hint: targetEmail, prompt: 'select_account' });
+      } else {
+        provider.setCustomParameters({ prompt: 'select_account' });
+      }
+      let verifiedEmail = '';
+      if (currentUser) {
+        const res = await currentUser.reauthenticateWithPopup(provider);
+        verifiedEmail = (res && res.user && res.user.email) || currentUser.email || '';
+      } else {
+        const res = await fbAuth.signInWithPopup(provider);
+        verifiedEmail = (res && res.user && res.user.email) || '';
+      }
+      if (targetEmail && verifiedEmail && verifiedEmail.toLowerCase() !== targetEmail.toLowerCase()) {
+        return { ok: false, reason: `Email harus sama dengan akun terhubung (${targetEmail}).` };
+      }
+      return { ok: true, email: verifiedEmail };
+    } catch (_) {
+      return { ok: false, reason: 'Verifikasi email Google dibatalkan atau domain belum diizinkan.' };
+    }
   }
 
   async function syncWithDrive(state, checkRemoteFirst = false) {
-    if (!currentUser || !fbDb || !navigator.onLine || !state) return false;
+    if (!currentUser || accessStatus !== 'approved' || !fbDb || !navigator.onLine || !state) return false;
     onStatusChange('syncing', 'Menyinkronkan...');
     try {
       const docRef = fbDb.collection('users').doc(currentUser.uid).collection('uwang').doc('backup');
@@ -113,7 +254,7 @@
   }
 
   function scheduleBackgroundSync(state) {
-    if (!currentUser || !fbDb) return;
+    if (!currentUser || accessStatus !== 'approved' || !fbDb) return;
     clearTimeout(syncTimer);
     syncTimer = setTimeout(() => {
       syncWithDrive(state, false);
@@ -122,10 +263,20 @@
 
   window.Uwang.DriveSync = {
     isConnected: () => Boolean(currentUser),
+    isAdmin,
+    getAccessStatus: () => accessStatus,
+    getCurrentUser: () => currentUser,
+    getConnectedEmail: () => (currentUser && currentUser.email) || '',
+    getWhatsAppApprovalUrl,
+    listAccessRequests,
+    approveUser,
+    rejectUser,
+    recheckAccess,
     setStatusListener,
     initGoogleAuth,
     signIn,
     signOut,
+    verifyEmailForPinReset,
     syncWithDrive,
     scheduleBackgroundSync
   };

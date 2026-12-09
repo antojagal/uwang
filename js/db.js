@@ -13,8 +13,9 @@
     profile: {
       name: 'Sobat Uwang',
       email: '',
-      pinEnabled: true,
-      pinCode: '12345',
+      pinEnabled: false,
+      pinLength: 6,
+      currency: 'IDR',
       pinHash: '',
       biometricEnabled: false,
       biometricCredId: '',
@@ -71,12 +72,22 @@
   }
 
   async function verifyPin(inputPin, profile) {
-    if (!profile) return inputPin === '12345';
+    if (!profile) return inputPin === '123456';
     const candidateHash = await hashPin(inputPin);
     if (profile.pinHash) {
-      return candidateHash === profile.pinHash;
+      if (candidateHash === profile.pinHash) return true;
+      // Seamless migration if user still had legacy 5-digit default '12345' hash
+      if (!profile.pinLength && inputPin === '123456') {
+        const legacyHash = await hashPin('12345');
+        if (profile.pinHash === legacyHash) {
+          profile.pinHash = candidateHash;
+          profile.pinLength = 6;
+          return true;
+        }
+      }
+      return false;
     }
-    return inputPin === (profile.pinCode || '12345');
+    return inputPin === (profile.pinCode || '123456');
   }
 
   function validateImportedState(parsed) {

@@ -8,6 +8,12 @@
   let txFilter = 'all';
   let txSearch = '';
   let pinBuffer = '';
+  let chartMode = '6m';
+  let notifShownSession = false;
+  let pinUnlockedThisSession = false;
+  let previewUnlocked = false;
+  let adminRequestsCache = [];
+  const APP_VERSION = 'v1.1.0';
   let deferredInstallPrompt = null;
 
   const $ = (sel) => document.querySelector(sel);
@@ -107,21 +113,91 @@
   async function handlePinKey(val) {
     if (val === 'clear') pinBuffer = '';
     else if (val === 'back') pinBuffer = pinBuffer.slice(0, -1);
-    else if (pinBuffer.length < 5) pinBuffer += val;
+    else if (pinBuffer.length < 6) pinBuffer += val;
     renderPinDots();
-    if (pinBuffer.length === 5) {
+    if (pinBuffer.length === 6) {
       const ok = await window.Uwang.DB.verifyPin(pinBuffer, state.profile);
       if (ok) {
+        pinUnlockedThisSession = true;
+        pinUnlockedThisSession = true;
         $('#pinOverlay').classList.remove('active');
         pinBuffer = '';
         renderPinDots();
         showToast('Buku catatan Uwang terbuka!');
+        check24HourReminder();
       } else {
-        showToast('PIN salah! Default: 12345', true);
+        showToast('PIN salah! Coba lagi atau gunakan Reset PIN.', true);
         pinBuffer = '';
         setTimeout(renderPinDots, 250);
       }
     }
+  }
+
+  function isOfficialHost() {
+    const h = (window.location && window.location.hostname) || '';
+    return h.endsWith('github.io') || h.endsWith('firebaseapp.com') || h.endsWith('web.app');
+  }
+
+  function updateAuthOverlay() {
+    const overlay = $('#pinOverlay');
+    const wBox = $('#authWelcomeBox');
+    const pBox = $('#authPendingBox');
+    const pinBox = $('#authPinBox');
+    if (!overlay || !wBox || !pBox || !pinBox) return;
+
+    const ds = window.Uwang.DriveSync;
+    const isConn = ds.isConnected();
+    const accStatus = ds.getAccessStatus();
+    const hasPin = Boolean(state && state.profile && state.profile.pinEnabled && state.profile.pinHash);
+
+    if ($('#btnWelcomeGoogleLogin')) {
+      $('#btnWelcomeGoogleLogin').innerHTML = `${ic('googleG', 18)}<span>Masuk dengan Google</span>`;
+    }
+    if ($('#btnPreviewBypass')) {
+      $('#btnPreviewBypass').style.display = isOfficialHost() ? 'none' : 'flex';
+    }
+    if ($('#btnBiometricLogin')) {
+      $('#btnBiometricLogin').style.display = (state && state.profile && state.profile.biometricEnabled) ? 'flex' : 'none';
+    }
+
+    if (!isConn && (isOfficialHost() || !previewUnlocked)) {
+      wBox.style.display = 'block';
+      pBox.style.display = 'none';
+      pinBox.style.display = 'none';
+      overlay.classList.add('active');
+      return;
+    }
+
+    if (isConn && accStatus !== 'approved') {
+      wBox.style.display = 'none';
+      pBox.style.display = 'block';
+      pinBox.style.display = 'none';
+      const u = ds.getCurrentUser();
+      if ($('#pendingStatusTitle')) {
+        $('#pendingStatusTitle').textContent = accStatus === 'rejected' ? 'Akses Dibatasi' : 'Menunggu Persetujuan Admin';
+      }
+      if ($('#pendingUserInfo')) {
+        $('#pendingUserInfo').textContent = accStatus === 'rejected'
+          ? `Akun ${u ? u.email : ''} belum aktif. Hubungi Admin melalui WhatsApp untuk aktivasi.`
+          : `Akun ${u ? u.email : ''} tercatat. Ajukan konfirmasi ke WhatsApp Admin agar disetujui.`;
+      }
+      if ($('#btnRequestWhatsApp')) {
+        $('#btnRequestWhatsApp').href = ds.getWhatsAppApprovalUrl();
+      }
+      overlay.classList.add('active');
+      return;
+    }
+
+    if (hasPin && !pinUnlockedThisSession) {
+      wBox.style.display = 'none';
+      pBox.style.display = 'none';
+      pinBox.style.display = 'block';
+      overlay.classList.add('active');
+      return;
+    }
+
+    overlay.classList.remove('active');
+    check24HourReminder();
   }
 
   function bufToB64(buf) {
@@ -197,6 +273,7 @@
         }
       });
       if (assertion) {
+        pinUnlockedThisSession = true;
         $('#pinOverlay').classList.remove('active');
         pinBuffer = '';
         renderPinDots();
@@ -315,9 +392,7 @@
     if ($('#btnBiometricLogin')) {
       $('#btnBiometricLogin').innerHTML = `${ic('fingerprint', 19)}<span>Masuk dengan Sidik Jari / Wajah</span>`;
     }
-    if ($('#btnPinGoogleLogin')) {
-      $('#btnPinGoogleLogin').innerHTML = `${ic('googleG', 18)}<span>Masuk dengan Google (Cloud Backup)</span>`;
-    }
+
 
     if ($('#headerGreeting')) $('#headerGreeting').textContent = `Halo, ${state.profile.name || 'Sobat Uwang'}!`;
     if ($('#headerDate')) {
@@ -327,7 +402,11 @@
       $('#headerSearchWrap').style.display = window.innerWidth >= 768 ? 'block' : 'none';
       $('#headerSearchIcon').innerHTML = ic('search', 15);
     }
-    if ($('#btnHeaderBell')) $('#btnHeaderBell').innerHTML = ic('bell', 18);
+    if ($('#btnHeaderBell')) {
+      const notifInfo = window.Uwang.Finance.hasTxInLast24Hours(state);
+      $('#btnHeaderBell').style.position = 'relative';
+      $('#btnHeaderBell').innerHTML = ic('bell', 18) + (notifInfo.needsReminder ? '<span class="notif-badge-dot">1</span>' : '');
+    }
     if ($('#pwaBannerIcon')) $('#pwaBannerIcon').innerHTML = window.Uwang.Mascot.getKrabsSVG('happy', 38);
     if ($('#crabScrollThumb')) $('#crabScrollThumb').innerHTML = ic('crabClaw', 18);
 
@@ -421,6 +500,7 @@
                 <span>${esc(fav.label)} (${fin.formatRupiah(fav.amount, priv)})</span>
               </button>
             `).join('')}
+            <button id="btnEditQuickTap" class="sketch-btn" style="min-height:30px; padding:3px 9px; font-size:0.8rem;" title="Edit Quick-Tap">${ic('edit', 13)} Edit</button>
           </div>
 
           <!-- Kantong / Dompet Strip -->
@@ -446,55 +526,96 @@
             </div>
           </div>
 
-          <!-- Grafik Arus Kas (Dual-Line Trend + Bars, 100% Responsive) -->
-          <div class="sketch-card anim-stagger-pop" style="padding:18px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+          <!-- Grafik Arus Kas (Hidup: Kurva Halus + Area + Batang + Skala + Tooltip) -->
+          <div class="sketch-card anim-stagger-pop" style="padding:18px; position:relative;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
               <span class="font-hand" style="font-size:1.25rem; font-weight:700;">Grafik Arus Kas</span>
-              <div style="display:flex; gap:10px; font-size:0.78rem; font-weight:700;">
-                <span style="color:#2A9D8F;">● Pemasukan</span>
-                <span style="color:#E63946;">● Pengeluaran</span>
-                <span style="color:#3A86FF;">● Saving</span>
+              <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                <button class="sketch-btn chart-mode-btn ${chartMode === '6m' ? 'sketch-btn-primary' : ''}" data-cmode="6m" style="min-height:28px; padding:2px 9px; font-size:0.78rem;">6 Bulan</button>
+                <button class="sketch-btn chart-mode-btn ${chartMode === 'daily' ? 'sketch-btn-primary' : ''}" data-cmode="daily" style="min-height:28px; padding:2px 9px; font-size:0.78rem;">Harian</button>
               </div>
             </div>
+            <div style="display:flex; gap:12px; font-size:0.78rem; font-weight:700; margin-bottom:8px; flex-wrap:wrap;">
+              <span style="color:#2A9D8F;">● Pemasukan</span>
+              <span style="color:#E63946;">● Pengeluaran</span>
+              <span style="color:#3A86FF;">● Saving</span>
+            </div>
+            <div id="chartTooltip" style="display:none; font-size:0.78rem; background:var(--stabilo); color:#1E1E24; border:2px solid var(--ink); border-radius:8px; padding:4px 9px; margin-bottom:8px; font-weight:700;"></div>
             ${(() => {
               const pts = [];
-              const baseD = new Date(currentYearMonth + '-01');
-              for (let i = 5; i >= 0; i--) {
-                const d = new Date(baseD.getFullYear(), baseD.getMonth() - i, 1);
-                const ym = d.toISOString().slice(0, 7);
-                const s = fin.getMonthlySummary(state, ym);
-                pts.push({ label: MONTHS_ID[d.getMonth()], inc: s.income, exp: s.expense, sav: s.saving });
+              if (chartMode === 'daily') {
+                const daily = fin.getDailySeries(state, currentYearMonth);
+                daily.forEach((d) => pts.push({ label: d.label, inc: d.income, exp: d.expense, sav: d.saving }));
+              } else {
+                const [cy, cm] = currentYearMonth.split('-').map(Number);
+                for (let i = 5; i >= 0; i--) {
+                  const d = new Date(cy, cm - 1 - i, 1);
+                  const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+                  const s = fin.getMonthlySummary(state, ym);
+                  pts.push({ label: MONTHS_ID[d.getMonth()], inc: s.income, exp: s.expense, sav: s.saving });
+                }
               }
-              const maxV = Math.max(100000, ...pts.map((p) => Math.max(p.inc, p.exp, p.sav)));
-              const W = 420, H = 135, padL = 16, padR = 16, padT = 14, padB = 26;
+              const rawMax = Math.max(...pts.map((p) => Math.max(p.inc, p.exp, p.sav)), 0);
+              const maxV = rawMax > 0 ? Math.ceil(rawMax * 1.15) : 100000;
+              const W = 440, H = 152, padL = 48, padR = 16, padT = 14, padB = 26;
               const plotW = W - padL - padR, plotH = H - padT - padB;
+              const count = Math.max(1, pts.length - 1);
               const xy = (idx, val) => {
-                const x = padL + (idx / 5) * plotW;
+                const x = padL + (idx / count) * plotW;
                 const y = padT + plotH - (val / maxV) * plotH;
                 return [Math.round(x), Math.round(y)];
               };
-              const poly = (key) => pts.map((p, i) => xy(i, p[key]).join(',')).join(' ');
+              const smoothPath = (key) => {
+                const coords = pts.map((p, i) => xy(i, p[key]));
+                if (coords.length === 0) return '';
+                let d = `M ${coords[0][0]} ${coords[0][1]}`;
+                for (let i = 1; i < coords.length; i++) {
+                  const [x0, y0] = coords[i - 1];
+                  const [x1, y1] = coords[i];
+                  const mx = Math.round((x0 + x1) / 2);
+                  d += ` C ${mx} ${y0}, ${mx} ${y1}, ${x1} ${y1}`;
+                }
+                return d;
+              };
+              const incPath = smoothPath('inc');
+              const firstX = xy(0, 0)[0], lastX = xy(pts.length - 1, 0)[0], baseY = padT + plotH;
+              const areaPath = incPath ? `${incPath} L ${lastX} ${baseY} L ${firstX} ${baseY} Z` : '';
               return `
                 <svg viewBox="0 0 ${W} ${H}" style="width:100%; height:auto; display:block; overflow:visible;">
+                  <defs>
+                    <linearGradient id="uwangIncGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stop-color="#2A9D8F" stop-opacity="0.32"/>
+                      <stop offset="100%" stop-color="#2A9D8F" stop-opacity="0.02"/>
+                    </linearGradient>
+                  </defs>
+                  <text x="${padL - 6}" y="${padT + 4}" text-anchor="end" font-size="9.5" font-weight="700" fill="var(--ink-muted)">${fin.formatCompact(maxV)}</text>
+                  <text x="${padL - 6}" y="${padT + plotH / 2 + 4}" text-anchor="end" font-size="9.5" font-weight="700" fill="var(--ink-muted)">${fin.formatCompact(maxV / 2)}</text>
+                  <text x="${padL - 6}" y="${padT + plotH + 4}" text-anchor="end" font-size="9.5" font-weight="700" fill="var(--ink-muted)">${fin.formatCompact(0)}</text>
                   <line x1="${padL}" y1="${padT}" x2="${W - padR}" y2="${padT}" stroke="var(--line-color)" stroke-dasharray="4 4"/>
                   <line x1="${padL}" y1="${padT + plotH / 2}" x2="${W - padR}" y2="${padT + plotH / 2}" stroke="var(--line-color)" stroke-dasharray="4 4"/>
                   <line x1="${padL}" y1="${padT + plotH}" x2="${W - padR}" y2="${padT + plotH}" stroke="var(--ink)" stroke-width="2"/>
+                  ${areaPath ? `<path d="${areaPath}" fill="url(#uwangIncGrad)"/>` : ''}
                   ${pts.map((p, i) => {
-                    const [x, yInc] = xy(i, p.inc);
-                    const [, yExp] = xy(i, p.exp);
+                    const [x, yExp] = xy(i, p.exp);
+                    const barH = Math.max(3, padT + plotH - yExp);
                     return `
-                      <rect x="${x - 10}" y="${yInc}" width="8" height="${Math.max(2, padT + plotH - yInc)}" rx="2" fill="rgba(42,157,143,0.28)" stroke="#2A9D8F" stroke-width="1.2"/>
-                      <rect x="${x + 2}" y="${yExp}" width="8" height="${Math.max(2, padT + plotH - yExp)}" rx="2" fill="rgba(230,57,70,0.25)" stroke="#E63946" stroke-width="1.2"/>
-                      <text x="${x}" y="${H - 6}" text-anchor="middle" font-size="11" font-weight="700" fill="var(--ink-muted)">${p.label}</text>
+                      <rect x="${x - 7}" y="${yExp}" width="14" height="${barH}" rx="3" fill="rgba(230,57,70,0.32)" stroke="#E63946" stroke-width="1.3"/>
+                      <text x="${x}" y="${H - 6}" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--ink-muted)">${p.label}</text>
                     `;
                   }).join('')}
-                  <polyline fill="none" stroke="#2A9D8F" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" points="${poly('inc')}"/>
-                  <polyline fill="none" stroke="#E63946" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" points="${poly('exp')}"/>
-                  <polyline fill="none" stroke="#3A86FF" stroke-width="2.2" stroke-dasharray="4 3" stroke-linecap="round" points="${poly('sav')}"/>
+                  <path d="${incPath}" fill="none" stroke="#2A9D8F" stroke-width="2.8" stroke-linecap="round"/>
+                  <path d="${smoothPath('sav')}" fill="none" stroke="#3A86FF" stroke-width="2.2" stroke-dasharray="5 3" stroke-linecap="round"/>
                   ${pts.map((p, i) => {
                     const [xi, yi] = xy(i, p.inc);
                     const [xe, ye] = xy(i, p.exp);
-                    return `<circle cx="${xi}" cy="${yi}" r="3.5" fill="#2A9D8F" stroke="var(--paper)" stroke-width="1.5"/><circle cx="${xe}" cy="${ye}" r="3.5" fill="#E63946" stroke="var(--paper)" stroke-width="1.5"/>`;
+                    const [xs, ys] = xy(i, p.sav);
+                    const tip = `${p.label}: Masuk ${fin.formatRupiah(p.inc, priv)} | Keluar ${fin.formatRupiah(p.exp, priv)} | Saving ${fin.formatRupiah(p.sav, priv)}`;
+                    return `
+                      <circle cx="${xi}" cy="${yi}" r="4.2" fill="#2A9D8F" stroke="var(--paper)" stroke-width="1.5"/>
+                      <circle cx="${xe}" cy="${ye}" r="3.6" fill="#E63946" stroke="var(--paper)" stroke-width="1.5"/>
+                      <circle cx="${xs}" cy="${ys}" r="3.2" fill="#3A86FF" stroke="var(--paper)" stroke-width="1.5"/>
+                      <rect class="chart-hit" data-tip="${esc(tip)}" x="${xi - 22}" y="${padT}" width="44" height="${plotH}" fill="transparent" style="cursor:pointer;"/>
+                    `;
                   }).join('')}
                 </svg>
                 <div style="display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; margin-top:8px; text-align:center; font-size:0.82rem;">
@@ -648,15 +769,19 @@
       });
 
       root.innerHTML = `
-        <div class="dashboard-grid anim-paper-slide">
-          <div class="sketch-card" style="padding:16px;">
+        <div class="dashboard-grid">
+          <div class="sketch-card anim-stagger-pop" style="padding:16px;">
+            <!-- unified anim -->
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
               <div style="display:flex; align-items:center; gap:8px;">
-                <button id="btnPrevMonth" class="scroll-arrow-btn">‹</button>
+                <button id="btnPrevMonth" class="month-nav-btn" aria-label="Bulan Sebelumnya">‹</button>
                 <span class="font-hand stabilo-mark" style="font-size:1.35rem; font-weight:900;">${MONTHS_ID[mo - 1]} ${yr}</span>
-                <button id="btnNextMonth" class="scroll-arrow-btn">›</button>
+                <button id="btnNextMonth" class="month-nav-btn" aria-label="Bulan Berikutnya">›</button>
               </div>
-              <button id="btnOpenCatatTx" class="sketch-btn sketch-btn-primary">${ic('plus', 17)} Catat Transaksi</button>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button id="btnOpenScanStruk" class="sketch-btn">${ic('camera', 17)} Scan Struk</button>
+                <button id="btnOpenCatatTx" class="sketch-btn sketch-btn-primary">${ic('plus', 17)} Catat Transaksi</button>
+              </div>
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
               ${[['all', 'Semua'], ['expense', 'Pengeluaran'], ['income', 'Pemasukan'], ['saving', 'Saving'], ['transfer', 'Pindah Akun']].map(([k, lbl]) => `
@@ -666,7 +791,7 @@
             <input id="txSearchInput" class="sketch-input" placeholder="Cari catatan transaksi..." value="${esc(txSearch)}"/>
           </div>
 
-          <div class="sketch-card" style="padding:16px;">
+          <div class="sketch-card anim-stagger-pop" style="padding:16px; animation-delay:0.05s;">
             ${filtered.length === 0 ? `<p class="font-hand" style="text-align:center; padding:20px;">Tidak ada transaksi yang cocok di bulan ini.</p>` : ''}
             ${filtered.map((tx) => renderTxRow(tx, false)).join('')}
           </div>
@@ -779,13 +904,23 @@
                 </label>
               </div>
 
+              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                <div>
+                  <strong>Mata Uang Utama</strong>
+                  <div style="font-size:0.82rem; color:var(--ink-muted);">Seluruh tampilan, grafik, dan struk menyesuaikan otomatis</div>
+                </div>
+                <select id="selCurrency" class="sketch-input" style="max-width:210px;">
+                  ${Object.values(fin.CURRENCIES).map((c) => `<option value="${c.code}" ${(state.profile.currency || 'IDR') === c.code ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}
+                </select>
+              </div>
+
               <div style="display:flex; justify-content:space-between; align-items:center;">
                 <div>
-                  <strong>Kunci Layar PIN (5 Digit)</strong>
-                  <div style="font-size:0.82rem; color:var(--ink-muted);">PIN terenkripsi (SHA-256). Default awal: <code>12345</code></div>
+                  <strong>Kunci Layar PIN (6 Digit)</strong>
+                  <div style="font-size:0.82rem; color:var(--ink-muted);">${state.profile.pinHash ? 'PIN aktif & terenkripsi (SHA-256).' : 'Belum ada PIN. Buat PIN 6 digit di bawah jika ingin mengunci aplikasi.'}</div>
                 </div>
                 <label class="sketch-switch">
-                  <input type="checkbox" id="chkPinEnabled" ${state.profile.pinEnabled ? 'checked' : ''}/>
+                  <input type="checkbox" id="chkPinEnabled" ${state.profile.pinEnabled ? 'checked' : ''} ${!state.profile.pinHash ? 'disabled' : ''}/>
                   <span class="sketch-slider"><span class="sketch-knob"></span></span>
                 </label>
               </div>
@@ -793,7 +928,7 @@
               <div style="display:flex; justify-content:space-between; align-items:center;">
                 <div>
                   <strong style="display:flex; align-items:center; gap:6px;">${ic('fingerprint', 16)} Kunci Biometrik (Sidik Jari / Wajah)</strong>
-                  <div style="font-size:0.82rem; color:var(--ink-muted);">Verifikasi cepat perangkat via WebAuthn (HTTPS)</div>
+                  <div style="font-size:0.82rem; color:var(--ink-muted);">Tampil di layar kunci saat PIN aktif (via WebAuthn HTTPS)</div>
                 </div>
                 <label class="sketch-switch">
                   <input type="checkbox" id="chkBiometricEnabled" ${state.profile.biometricEnabled ? 'checked' : ''}/>
@@ -802,9 +937,36 @@
               </div>
 
               <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-                <input id="inpNewPin" class="sketch-input" style="max-width:180px;" maxlength="5" inputmode="numeric" placeholder="PIN baru (5 digit)"/>
-                <button id="btnSavePin" class="sketch-btn sketch-btn-primary">Simpan PIN</button>
+                ${state.profile.pinHash ? `<input id="inpOldPin" type="password" class="sketch-input" style="max-width:170px;" maxlength="6" inputmode="numeric" placeholder="PIN sebelumnya (6 digit)"/>` : ''}
+                <input id="inpNewPin" type="password" class="sketch-input" style="max-width:170px;" maxlength="6" inputmode="numeric" placeholder="${state.profile.pinHash ? 'PIN baru (6 digit)' : 'Buat PIN (6 digit)'}"/>
+                <button id="btnSavePin" class="sketch-btn sketch-btn-primary">${state.profile.pinHash ? 'Ubah PIN' : 'Buat &amp; Aktifkan PIN'}</button>
               </div>
+
+              ${window.Uwang.DriveSync.isAdmin() ? `
+                <hr class="dashed-divider"/>
+                <div class="sketch-card" style="padding:14px; background:var(--stabilo-soft);">
+                  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                    <strong>Panel Admin — Persetujuan Pengguna</strong>
+                    <button id="btnAdminRefresh" class="sketch-btn" style="min-height:32px; padding:4px 10px; font-size:0.84rem;">Muat Daftar</button>
+                  </div>
+                  <div id="adminRequestsList" style="display:grid; gap:8px;">
+                    ${adminRequestsCache.length === 0
+                      ? '<div style="font-size:0.84rem; color:var(--ink-muted);">Klik "Muat Daftar" untuk melihat permintaan akses pengguna.</div>'
+                      : adminRequestsCache.map((r) => `
+                        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; padding:8px; background:var(--paper-elevated); border:2px solid var(--ink); border-radius:10px;">
+                          <div style="min-width:0;">
+                            <div style="font-weight:800; font-size:0.9rem;">${esc(r.name || 'Pengguna')}</div>
+                            <div style="font-size:0.78rem; color:var(--ink-muted);">${esc(r.email || '')} • <strong>${esc(r.status || 'pending')}</strong></div>
+                          </div>
+                          <div style="display:flex; gap:6px;">
+                            <button class="sketch-btn sketch-btn-safe admin-approve-btn" data-uid="${esc(r.uid || r.id)}" data-email="${esc(r.email || '')}" data-name="${esc(r.name || '')}" style="min-height:30px; padding:3px 9px; font-size:0.8rem;">Setujui</button>
+                            <button class="sketch-btn sketch-btn-danger admin-reject-btn" data-uid="${esc(r.uid || r.id)}" data-email="${esc(r.email || '')}" style="min-height:30px; padding:3px 9px; font-size:0.8rem;">Tolak</button>
+                          </div>
+                        </div>
+                      `).join('')}
+                  </div>
+                </div>
+              ` : ''}
 
               <hr class="dashed-divider"/>
 
@@ -854,7 +1016,7 @@
 
               <hr class="dashed-divider"/>
               <div style="text-align:center; font-size:0.84rem; color:var(--ink-muted);">
-                <strong>Uwang v1.0.0</strong> &bull; &copy; 2026 Uwang &mdash; Buku Catatan Keuangan Pribadi
+                <strong>Uwang v1.1.0</strong> &bull; &copy; 2026 Uwang Harianku
               </div>
             </div>
           </div>
@@ -904,23 +1066,95 @@
         </div>
         <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
           <span class="font-hand" style="font-size:1.1rem; font-weight:900; color:${amtColor};">${amtTxt}</span>
-          ${!compact ? `<button class="sketch-btn sketch-btn-danger del-tx-btn" data-txid="${tx.id}" style="min-height:30px; padding:3px 8px; font-size:0.8rem;">✕</button>` : ''}
+          <button class="sketch-btn edit-tx-btn" data-txid="${tx.id}" style="min-height:30px; padding:3px 8px; font-size:0.8rem;" title="Edit">${ic('edit', 14)}</button>
+          ${!compact ? `<button class="sketch-btn sketch-btn-danger del-tx-btn" data-txid="${tx.id}" style="min-height:30px; padding:3px 8px; font-size:0.8rem;" title="Hapus">✕</button>` : ''}
         </div>
       </div>
     `;
   }
 
-  function openCatatModal(defaultType = 'expense') {
+  function parseReceiptText(text) {
+    const lines = String(text || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    let amount = 0;
+    let date = new Date().toISOString().slice(0, 10);
+    let note = '';
+
+    for (const l of lines.slice(0, 4)) {
+      if (l.length >= 3 && !/^\d+$/.test(l) && !/struk|nota|receipt|kasir|tanggal/i.test(l)) {
+        note = l.slice(0, 36);
+        break;
+      }
+    }
+
+    for (const l of lines) {
+      const m1 = l.match(/(\d{2})[\/\-](\d{2})[\/\-](\d{4})/);
+      if (m1) {
+        date = `${m1[3]}-${m1[2]}-${m1[1]}`;
+        break;
+      }
+      const m2 = l.match(/(\d{4})[\/\-](\d{2})[\/\-](\d{2})/);
+      if (m2) {
+        date = `${m2[1]}-${m2[2]}-${m2[3]}`;
+        break;
+      }
+    }
+
+    const extractNums = (str) => {
+      const matches = str.match(/(?:rp\.?|\$|rm|s\$|€|¥)?\s*(\d{1,3}(?:[.,]\d{3})+|\d{4,})/gi) || [];
+      return matches.map((m) => Number(m.replace(/[^0-9]/g, ''))).filter((n) => n >= 100 && n < 1e9);
+    };
+    for (const l of lines) {
+      if (/grand\s*total|total\s*bayar|total\s*belanja|\btotal\b|jumlah\s*bayar/i.test(l) && !/sub\s*total/i.test(l)) {
+        const nums = extractNums(l);
+        if (nums.length) amount = Math.max(amount, ...nums);
+      }
+    }
+    if (!amount) {
+      const allNums = [];
+      lines.forEach((l) => allNums.push(...extractNums(l)));
+      if (allNums.length) amount = Math.max(...allNums);
+    }
+    return { amount, date, note: note ? `Struk: ${note}` : 'Belanja Struk' };
+  }
+
+  function openCatatModal(defaultType = 'expense', editTx = null, autoOpenScan = false) {
     const modal = $('#modalBackdrop');
     const body = $('#modalBody');
     const cats = (type) => state.categories.filter((c) => c.type === type);
+    const isEdit = Boolean(editTx);
 
     function renderForm(type) {
       const catList = cats(type);
+      const initAmt = isEdit ? editTx.amount : '';
+      const initWallet = isEdit ? editTx.walletId : (state.wallets[0] ? state.wallets[0].id : '');
+      const initToWallet = isEdit && editTx.toWalletId ? editTx.toWalletId : (state.wallets[1] ? state.wallets[1].id : '');
+      const initCat = isEdit ? editTx.categoryId : (catList[0] ? catList[0].id : '');
+      const initGoal = isEdit ? editTx.goalId : '';
+      const initDate = isEdit ? editTx.date : new Date().toISOString().slice(0, 10);
+      const initNote = isEdit ? (editTx.note || '') : '';
+
       body.innerHTML = `
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-          <h3 class="font-hand" style="margin:0; font-size:1.45rem;">Catat Keuangan</h3>
-          <button id="btnCloseModal" class="sketch-btn" style="min-height:34px; padding:4px 10px;">✕</button>
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; gap:8px;">
+          <h3 class="font-hand" style="margin:0; font-size:1.45rem;">${isEdit ? 'Edit Catatan' : 'Catat Keuangan'}</h3>
+          <div style="display:flex; gap:6px; align-items:center;">
+            ${!isEdit ? `
+              <button type="button" id="btnScanCameraLive" class="sketch-btn" style="min-height:34px; padding:4px 9px; font-size:0.82rem;" title="Kamera Langsung">${ic('camera', 15)} Kamera</button>
+              <label class="sketch-btn" style="min-height:34px; padding:4px 9px; font-size:0.82rem; cursor:pointer;" title="Pilih dari Galeri">
+                ${ic('upload', 15)} Galeri
+                <input type="file" id="inpScanGallery" accept="image/*" style="display:none;"/>
+              </label>
+              <input type="file" id="inpScanCameraFallback" accept="image/*" capture="environment" style="display:none;"/>
+            ` : ''}
+            <button id="btnCloseModal" class="sketch-btn" style="min-height:34px; padding:4px 10px;">✕</button>
+          </div>
+        </div>
+        <div id="scanReceiptStatus" style="display:none; font-size:0.82rem; font-weight:700; background:var(--stabilo); color:#1E1E24; border:2px solid var(--ink); border-radius:8px; padding:6px 10px; margin-bottom:10px;"></div>
+        <div id="liveCameraBox" style="display:none; margin-bottom:10px; border:2.5px solid var(--ink); border-radius:12px; overflow:hidden; background:#111;">
+          <video id="liveCameraVideo" autoplay playsinline style="width:100%; max-height:220px; object-fit:cover; display:block;"></video>
+          <div style="display:flex; gap:8px; padding:8px; background:var(--paper);">
+            <button type="button" id="btnSnapReceipt" class="sketch-btn sketch-btn-primary" style="flex:1; min-height:36px;">Jepret &amp; Baca Struk</button>
+            <button type="button" id="btnStopCamera" class="sketch-btn" style="min-height:36px;">Tutup</button>
+          </div>
         </div>
         <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px;">
           ${[['expense', 'Pengeluaran'], ['income', 'Pemasukan'], ['saving', 'Saving'], ['transfer', 'Pindah Akun']].map(([t, l]) => `
@@ -931,7 +1165,7 @@
           <div>
             <label style="font-size:0.85rem; font-weight:700;">Nominal (Kalkulator Mini: +, -, *, /)</label>
             <div style="display:flex; gap:6px; margin-top:4px;">
-              <input id="inpTxAmount" class="sketch-input" placeholder="cth: 25000+15000" required/>
+              <input id="inpTxAmount" class="sketch-input" placeholder="cth: 25000+15000" value="${initAmt}" required/>
               <button type="button" id="btnEvalCalc" class="sketch-btn" style="padding:6px 12px;">=</button>
             </div>
             <div style="display:flex; gap:6px; margin-top:6px; flex-wrap:wrap;">
@@ -942,7 +1176,7 @@
           <div>
             <label style="font-size:0.85rem; font-weight:700;">${type === 'transfer' ? 'Dari Dompet Asal' : 'Dompet'}</label>
             <select id="selTxWallet" class="sketch-input">
-              ${state.wallets.map((w) => `<option value="${w.id}">${esc(w.name)}</option>`).join('')}
+              ${state.wallets.map((w) => `<option value="${w.id}" ${w.id === initWallet ? 'selected' : ''}>${esc(w.name)}</option>`).join('')}
             </select>
           </div>
 
@@ -950,14 +1184,14 @@
             <div>
               <label style="font-size:0.85rem; font-weight:700;">Ke Dompet Tujuan</label>
               <select id="selTxToWallet" class="sketch-input">
-                ${state.wallets.map((w, i) => `<option value="${w.id}" ${i === 1 ? 'selected' : ''}>${esc(w.name)}</option>`).join('')}
+                ${state.wallets.map((w) => `<option value="${w.id}" ${w.id === initToWallet ? 'selected' : ''}>${esc(w.name)}</option>`).join('')}
               </select>
             </div>
           ` : `
             <div>
               <label style="font-size:0.85rem; font-weight:700;">Kategori</label>
               <select id="selTxCat" class="sketch-input">
-                ${catList.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}
+                ${catList.map((c) => `<option value="${c.id}" ${c.id === initCat ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
               </select>
             </div>
           `}
@@ -967,7 +1201,7 @@
               <label style="font-size:0.85rem; font-weight:700;">Target Celengan Impian</label>
               <select id="selTxGoal" class="sketch-input">
                 <option value="">-- Umum (Saldo) --</option>
-                ${state.goals.map((g) => `<option value="${g.id}">${esc(g.name)}</option>`).join('')}
+                ${state.goals.map((g) => `<option value="${g.id}" ${g.id === initGoal ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}
               </select>
             </div>
           ` : ''}
@@ -975,15 +1209,14 @@
           <div>
             <label style="font-size:0.85rem; font-weight:700;">Tanggal & Catatan</label>
             <div style="display:flex; gap:8px;">
-              <input id="inpTxDate" type="date" class="sketch-input" style="max-width:155px;" value="${new Date().toISOString().slice(0, 10)}"/>
-              <input id="inpTxNote" class="sketch-input" placeholder="Catatan singkat..."/>
+              <input id="inpTxDate" type="date" class="sketch-input" style="max-width:155px;" value="${initDate}"/>
+              <input id="inpTxNote" class="sketch-input" placeholder="Catatan singkat..." value="${esc(initNote)}"/>
             </div>
           </div>
 
-          <button type="submit" id="btnSubmitTx" class="sketch-btn sketch-btn-primary" style="margin-top:6px;">Simpan Catatan</button>
+          <button type="submit" id="btnSubmitTx" class="sketch-btn sketch-btn-primary" style="margin-top:6px;">${isEdit ? 'Simpan Perubahan' : 'Simpan Catatan'}</button>
         </form>
       `;
-
 
       $$('.modal-type-btn').forEach((b) => { b.onclick = () => renderForm(b.getAttribute('data-mtype')); });
       $$('.calc-op-btn').forEach((b) => {
@@ -997,6 +1230,77 @@
         const inp = $('#inpTxAmount');
         inp.value = window.Uwang.Finance.evalMiniCalc(inp.value);
       };
+
+      let activeCamStream = null;
+      const stopLiveCamera = () => {
+        if (activeCamStream) {
+          activeCamStream.getTracks().forEach((tr) => tr.stop());
+          activeCamStream = null;
+        }
+        if ($('#liveCameraBox')) $('#liveCameraBox').style.display = 'none';
+      };
+
+      async function runReceiptOCR(source) {
+        const stBox = $('#scanReceiptStatus');
+        stBox.style.display = 'block';
+        stBox.textContent = 'Membaca struk belanja secara otomatis...';
+        try {
+          if (!window.Tesseract) {
+            stBox.textContent = 'Mesin OCR butuh koneksi internet saat pertama kali dimuat.';
+            return;
+          }
+          const res = await window.Tesseract.recognize(source, 'ind+eng').catch(() => window.Tesseract.recognize(source, 'eng'));
+          const parsed = parseReceiptText(res && res.data ? res.data.text : '');
+          if (parsed.amount > 0) {
+            $('#inpTxAmount').value = parsed.amount;
+            $('#inpTxDate').value = parsed.date;
+            $('#inpTxNote').value = parsed.note;
+            stBox.textContent = `Struk terbaca: ${window.Uwang.Finance.formatRupiah(parsed.amount, false)} (${parsed.note})`;
+            showToast('Struk berhasil dibaca!');
+          } else {
+            stBox.textContent = 'Nominal struk tidak terdeteksi jelas — silakan ketik manual.';
+          }
+        } catch (_) {
+          stBox.textContent = 'Gagal memindai struk. Pastikan foto terang & jelas.';
+        }
+      }
+
+      if ($('#inpScanGallery')) {
+        $('#inpScanGallery').onchange = (e) => { if (e.target.files[0]) runReceiptOCR(e.target.files[0]); };
+      }
+      if ($('#inpScanCameraFallback')) {
+        $('#inpScanCameraFallback').onchange = (e) => { if (e.target.files[0]) runReceiptOCR(e.target.files[0]); };
+      }
+      if ($('#btnScanCameraLive')) {
+        $('#btnScanCameraLive').onclick = async () => {
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            if ($('#inpScanCameraFallback')) $('#inpScanCameraFallback').click();
+            return;
+          }
+          try {
+            activeCamStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+            const vid = $('#liveCameraVideo');
+            vid.srcObject = activeCamStream;
+            $('#liveCameraBox').style.display = 'block';
+          } catch (_) {
+            if ($('#inpScanCameraFallback')) $('#inpScanCameraFallback').click();
+          }
+        };
+      }
+      if ($('#btnSnapReceipt')) {
+        $('#btnSnapReceipt').onclick = () => {
+          const vid = $('#liveCameraVideo');
+          if (!vid || !vid.videoWidth) return;
+          const c = document.createElement('canvas');
+          c.width = vid.videoWidth;
+          c.height = vid.videoHeight;
+          c.getContext('2d').drawImage(vid, 0, 0);
+          stopLiveCamera();
+          runReceiptOCR(c);
+        };
+      }
+      if ($('#btnStopCamera')) $('#btnStopCamera').onclick = stopLiveCamera;
+
       $('#txForm').onsubmit = (e) => {
         e.preventDefault();
         const amt = window.Uwang.Finance.evalMiniCalc($('#inpTxAmount').value);
@@ -1014,24 +1318,220 @@
           date: $('#inpTxDate').value,
           note: $('#inpTxNote').value.trim()
         };
-        const res = window.Uwang.Finance.applyTransaction(state, txData);
+        const res = isEdit
+          ? window.Uwang.Finance.editTransaction(state, editTx.id, txData)
+          : window.Uwang.Finance.applyTransaction(state, txData);
         if (!res) {
           showToast('Pastikan dompet asal & tujuan berbeda!', true);
           return;
         }
-        triggerPrimarySlashFX($('#btnSubmitTx'), type === 'transfer' ? 'シュッ! Pindah!' : 'ズバッ! Tercatat!');
-        if (type === 'income') triggerCoinBurst(true);
-        else if (type === 'expense' && amt >= 200000) triggerCoinBurst(false);
-
+        triggerPrimarySlashFX($('#btnSubmitTx'), isEdit ? 'Diperbarui!' : (type === 'income' ? 'CHA-CHING!' : 'ズバッ! Tercatat!'));
+        if (!isEdit) triggerCoinBurst(type === 'income' || type === 'saving');
         persistState();
-        modal.classList.remove('open');
-        showToast('Catatan tersimpan!', true);
+        modal.classList.remove('active');
+        showToast(isEdit ? 'Catatan berhasil diperbarui!' : 'Transaksi berhasil dicatat!');
+        const mood = window.Uwang.Mascot.getOverallMood(state, currentYearMonth);
+        window.Uwang.Mascot.triggerKrabsReaction(
+          type === 'income' ? 'happy' : mood,
+          isEdit ? 'Catatan sudah dirapikan!' : (type === 'income' ? 'Uang masuk! Mantap!' : 'Tercatat! Jaga anggaranmu ya!')
+        );
+        renderView();
+      };
+      $('#btnCloseModal').onclick = () => { stopLiveCamera(); modal.classList.remove('active'); };
+    }
+
+    renderForm(isEdit ? editTx.type : defaultType);
+    modal.classList.add('active');
+    if (autoOpenScan && $('#btnScanCameraLive')) {
+      setTimeout(() => $('#btnScanCameraLive').click(), 120);
+    }
+  }
+
+  function openQuickTapModal() {
+    const modal = $('#modalBackdrop');
+    const body = $('#modalBody');
+
+    function draw() {
+      body.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+          <h3 class="font-hand" style="margin:0; font-size:1.45rem;">Edit Quick-Tap Favorit</h3>
+          <button id="btnCloseModal" class="sketch-btn" style="min-height:34px; padding:4px 10px;">✕</button>
+        </div>
+        <div style="display:grid; gap:10px; max-height:55vh; overflow-y:auto; padding-right:4px;">
+          ${state.favorites.map((fav, idx) => `
+            <div class="sketch-card" style="padding:10px; display:grid; gap:6px; background:var(--paper-elevated);">
+              <div style="display:flex; gap:6px;">
+                <input class="sketch-input qt-label" data-idx="${idx}" value="${esc(fav.label)}" placeholder="Nama tombol"/>
+                <input type="number" class="sketch-input qt-amt" data-idx="${idx}" value="${fav.amount}" style="max-width:120px;" placeholder="Nominal"/>
+                <button type="button" class="sketch-btn sketch-btn-danger qt-del" data-idx="${idx}" style="min-height:34px; padding:4px 9px;">✕</button>
+              </div>
+              <div style="display:flex; gap:6px;">
+                <select class="sketch-input qt-wallet" data-idx="${idx}">
+                  ${state.wallets.map((w) => `<option value="${w.id}" ${w.id === fav.walletId ? 'selected' : ''}>${esc(w.name)}</option>`).join('')}
+                </select>
+                <select class="sketch-input qt-cat" data-idx="${idx}">
+                  ${state.categories.map((c) => `<option value="${c.id}" ${c.id === fav.categoryId ? 'selected' : ''}>${esc(c.name)} (${c.type})</option>`).join('')}
+                </select>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+        <div style="display:flex; gap:8px; margin-top:12px; flex-wrap:wrap;">
+          <button type="button" id="btnAddQuickTapRow" class="sketch-btn">${ic('plus', 15)} Tambah Tombol</button>
+          <button type="button" id="btnSaveQuickTap" class="sketch-btn sketch-btn-primary" style="flex:1;">Simpan Quick-Tap</button>
+        </div>
+      `;
+      $('#btnCloseModal').onclick = () => { stopLiveCamera(); modal.classList.remove('active'); };
+      $$('.qt-del').forEach((b) => {
+        b.onclick = () => {
+          state.favorites.splice(Number(b.getAttribute('data-idx')), 1);
+          draw();
+        };
+      });
+      $('#btnAddQuickTapRow').onclick = () => {
+        const defW = state.wallets[0] ? state.wallets[0].id : '';
+        const defC = state.categories.find((c) => c.type === 'expense') || state.categories[0];
+        state.favorites.push({
+          id: `f_${Date.now()}`,
+          label: 'Jajan Baru',
+          amount: 15000,
+          type: defC ? defC.type : 'expense',
+          categoryId: defC ? defC.id : '',
+          walletId: defW,
+          icon: ''
+        });
+        draw();
+      };
+      $('#btnSaveQuickTap').onclick = () => {
+        const labels = $$('.qt-label');
+        const amts = $$('.qt-amt');
+        const wallets = $$('.qt-wallet');
+        const cats = $$('.qt-cat');
+        state.favorites = state.favorites.map((fav, idx) => {
+          const catObj = state.categories.find((c) => c.id === cats[idx].value);
+          return {
+            ...fav,
+            label: (labels[idx].value || '').trim() || 'Favorit',
+            amount: Math.max(1, Number(amts[idx].value) || 0),
+            walletId: wallets[idx].value,
+            categoryId: cats[idx].value,
+            type: catObj ? catObj.type : 'expense'
+          };
+        });
+        persistState();
+        modal.classList.remove('active');
+        showToast('Quick-Tap Favorit diperbarui!');
         renderView();
       };
     }
 
-    modal.classList.add('open');
-    renderForm(defaultType);
+    draw();
+    if ($('#btnEnableSystemNotif')) {
+      $('#btnEnableSystemNotif').onclick = async () => {
+        if (typeof Notification === 'undefined') {
+          showToast('Browser tidak mendukung notifikasi sistem', true);
+          return;
+        }
+        const perm = await Notification.requestPermission();
+        if (perm === 'granted') {
+          await sendSystemNotification('Uwang Harianku', 'Notifikasi panel HP / browser aktif! Tuan Krabs akan mengingatkanmu jika 1x24 jam belum mencatat.');
+          showToast('Notifikasi panel diaktifkan!');
+          openNotifModal();
+        } else {
+          showToast('Izin notifikasi ditolak browser', true);
+        }
+      };
+    }
+    modal.classList.add('active');
+  }
+
+  async function sendSystemNotification(title, bodyText) {
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return false;
+    try {
+      if ('serviceWorker' in navigator) {
+        const reg = await navigator.serviceWorker.getRegistration();
+        if (reg && reg.showNotification) {
+          await reg.showNotification(title, {
+            body: bodyText,
+            icon: './icons/icon-192.png',
+            badge: './icons/icon-192.png',
+            tag: 'uwang-24h-reminder'
+          });
+          return true;
+        }
+      }
+      new Notification(title, { body: bodyText, icon: './icons/icon-192.png' });
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function check24HourReminder() {
+    if (notifShownSession || !state) return;
+    const info = window.Uwang.Finance.hasTxInLast24Hours(state);
+    if (info.needsReminder) {
+      notifShownSession = true;
+      setTimeout(() => {
+        window.Uwang.Mascot.triggerKrabsReaction(
+          'worried',
+          'Belum ada catatan 1x24 jam! Yuk catat pengeluaran atau pemasukan hari ini!'
+        );
+      }, 650);
+      try {
+        const lastPush = Number(localStorage.getItem('uwang_last_sys_notif') || '0');
+        if (Date.now() - lastPush >= 24 * 60 * 60 * 1000 && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+          localStorage.setItem('uwang_last_sys_notif', String(Date.now()));
+          sendSystemNotification('Uwang Harianku — Pengingat Tuan Krabs', 'Sudah 1x24 jam belum ada catatan keuangan! Yuk catat transaksi hari ini.');
+        }
+      } catch (_) {}
+    }
+  }
+
+  function openNotifModal() {
+    const modal = $('#modalBackdrop');
+    const body = $('#modalBody');
+    const fin = window.Uwang.Finance;
+    const notifInfo = fin.hasTxInLast24Hours(state);
+    const payday = fin.getPaydayInfo(state, currentYearMonth);
+
+    body.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <h3 class="font-hand" style="margin:0; font-size:1.45rem;">Notifikasi Tuan Krabs</h3>
+        <button id="btnCloseModal" class="sketch-btn" style="min-height:34px; padding:4px 10px;">✕</button>
+      </div>
+      <div style="display:grid; gap:10px;">
+        ${notifInfo.needsReminder ? `
+          <div class="sketch-card" style="padding:12px; background:var(--stabilo); color:#1E1E24;">
+            <div style="font-weight:900;">Pengingat Harian (1x24 Jam)</div>
+            <p style="margin:4px 0 8px; font-size:0.9rem;">Sudah lebih dari 1x24 jam belum ada transaksi baru yang tercatat. Jangan sampai uang keluar lupa dicatat!</p>
+            <button id="btnNotifCatatNow" class="sketch-btn sketch-btn-primary" style="min-height:34px; padding:4px 12px;">Catat Sekarang</button>
+          </div>
+        ` : `
+          <div class="sketch-card" style="padding:12px; background:#D8F3DC; color:#1E1E24;">
+            <div style="font-weight:900;">Catatan Hari Ini Aktif</div>
+            <p style="margin:4px 0 0; font-size:0.88rem;">Mantap! Kamu sudah mencatat transaksi dalam 24 jam terakhir.</p>
+          </div>
+        `}
+        <div class="sketch-card" style="padding:12px;">
+          <div style="font-weight:800;">Siklus Gajian</div>
+          <p style="margin:4px 0 0; font-size:0.88rem;">${payday.daysLeft} hari lagi gajian! Jatah aman harian: <strong>${fin.formatRupiah(payday.safeDaily, state.profile.privacyMode)}/hari</strong></p>
+        </div>
+        <div class="sketch-card" style="padding:12px;">
+          <div style="font-weight:800;">Notifikasi Panel HP / Browser</div>
+          <p style="margin:4px 0 8px; font-size:0.84rem; color:var(--ink-muted);">Status: <strong>${typeof Notification !== 'undefined' ? Notification.permission : 'unsupported'}</strong></p>
+          <button id="btnEnableSystemNotif" class="sketch-btn" style="min-height:34px; padding:4px 12px; font-size:0.86rem;">Aktifkan &amp; Tes Notifikasi Panel</button>
+        </div>
+      </div>
+    `;
+    $('#btnCloseModal').onclick = () => modal.classList.remove('active');
+    if ($('#btnNotifCatatNow')) {
+      $('#btnNotifCatatNow').onclick = () => {
+        modal.classList.remove('active');
+        openCatatModal('expense');
+      };
+    }
+    modal.classList.add('active');
   }
 
   function openWalletModal(editId = null) {
@@ -1269,20 +1769,72 @@
         }
       };
     }
+    $$('.chart-hit').forEach((el) => {
+      const showTip = () => {
+        const box = $('#chartTooltip');
+        if (box) { box.style.display = 'block'; box.textContent = el.getAttribute('data-tip') || ''; }
+      };
+      el.onmouseenter = showTip;
+    });
+    if ($('#selCurrency')) {
+      $('#selCurrency').onchange = (e) => {
+        state.profile.currency = e.target.value || 'IDR';
+        persistState();
+        showToast(`Mata uang diubah ke ${state.profile.currency}!`);
+        renderView();
+      };
+    }
     if ($('#btnSavePin')) {
       $('#btnSavePin').onclick = async () => {
         const val = ($('#inpNewPin').value || '').trim();
-        if (!/^\d{5}$/.test(val)) {
-          showToast('PIN harus tepat 5 angka!', true);
+        if (state.profile.pinHash) {
+          const oldVal = ($('#inpOldPin') ? $('#inpOldPin').value : '').trim();
+          if (!/^\d{6}$/.test(oldVal)) {
+            showToast('Masukkan PIN sebelumnya (6 angka)!', true);
+            return;
+          }
+          const okOld = await window.Uwang.DB.verifyPin(oldVal, state.profile);
+          if (!okOld) {
+            showToast('PIN sebelumnya salah!', true);
+            return;
+          }
+        }
+        if (!/^\d{6}$/.test(val)) {
+          showToast('PIN harus tepat 6 angka!', true);
           return;
         }
         state.profile.pinHash = await window.Uwang.DB.hashPin(val);
+        state.profile.pinLength = 6;
+        state.profile.pinEnabled = true;
         delete state.profile.pinCode;
+        pinUnlockedThisSession = true;
         persistState();
-        $('#inpNewPin').value = '';
-        showToast('PIN baru terenkripsi berhasil disimpan!');
+        showToast('PIN 6 digit berhasil disimpan & diaktifkan!');
+        renderView();
       };
     }
+    if ($('#btnAdminRefresh')) {
+      $('#btnAdminRefresh').onclick = async () => {
+        adminRequestsCache = await window.Uwang.DriveSync.listAccessRequests();
+        renderView();
+      };
+    }
+    $$('.admin-approve-btn').forEach((b) => {
+      b.onclick = async () => {
+        await window.Uwang.DriveSync.approveUser(b.getAttribute('data-uid'), b.getAttribute('data-email'), b.getAttribute('data-name'));
+        showToast(`Disetujui: ${b.getAttribute('data-email')}`);
+        adminRequestsCache = await window.Uwang.DriveSync.listAccessRequests();
+        renderView();
+      };
+    });
+    $$('.admin-reject-btn').forEach((b) => {
+      b.onclick = async () => {
+        await window.Uwang.DriveSync.rejectUser(b.getAttribute('data-uid'), b.getAttribute('data-email'));
+        showToast(`Ditolak: ${b.getAttribute('data-email')}`);
+        adminRequestsCache = await window.Uwang.DriveSync.listAccessRequests();
+        renderView();
+      };
+    });
     if ($('#btnSaveProfile')) {
       $('#btnSaveProfile').onclick = () => {
         state.profile.name = $('#inpProfileName').value.trim() || 'Sobat Uwang';
@@ -1352,7 +1904,7 @@
     window.Uwang.AppState = state;
     updateThemeAndScroll();
 
-    if (state.profile.pinEnabled) $('#pinOverlay').classList.add('active');
+    updateAuthOverlay();
 
 
 
@@ -1387,16 +1939,14 @@
       };
     }
     if ($('#btnHeaderBell')) {
-      $('#btnHeaderBell').onclick = () => {
-        const payday = window.Uwang.Finance.getPaydayInfo(state, currentYearMonth);
-        showToast(`${payday.daysLeft} hari lagi gajian! Jatah aman: ${window.Uwang.Finance.formatRupiah(payday.safeDaily, state.profile.privacyMode)}/hari`);
-      };
+      $('#btnHeaderBell').onclick = () => openNotifModal();
     }
 
     window.Uwang.DriveSync.setStatusListener((status, label) => {
       showToast(label, status === 'need_client_id' || status === 'error');
+      updateAuthOverlay();
       renderNavChrome();
-      if (status === 'pulled') renderView();
+      if (status === 'pulled' || status === 'connected') renderView();
     });
     window.Uwang.DriveSync.initGoogleAuth(state);
 
@@ -1430,6 +1980,33 @@
       openCatatModal('expense');
       return;
     }
+    if (t.closest('#btnOpenScanStruk')) {
+      openCatatModal('expense', null, true);
+      return;
+    }
+    if (t.closest('#btnEditQuickTap')) {
+      openQuickTapModal();
+      return;
+    }
+    const cmBtn = t.closest('.chart-mode-btn');
+    if (cmBtn) {
+      chartMode = cmBtn.getAttribute('data-cmode') || '6m';
+      renderView();
+      return;
+    }
+    const chHit = t.closest('.chart-hit');
+    if (chHit) {
+      const box = $('#chartTooltip');
+      if (box) { box.style.display = 'block'; box.textContent = chHit.getAttribute('data-tip') || ''; }
+      return;
+    }
+    const editTxBtn = t.closest('.edit-tx-btn');
+    if (editTxBtn) {
+      const id = editTxBtn.getAttribute('data-txid');
+      const tx = state.transactions.find((x) => x.id === id);
+      if (tx) openCatatModal(tx.type, tx);
+      return;
+    }
     if (t.closest('#btnCircleTransfer') || t.closest('#btnOpenTransferDompet')) {
       openCatatModal('transfer');
       return;
@@ -1443,8 +2020,47 @@
       authenticateBiometric();
       return;
     }
-    if (t.closest('#btnPinGoogleLogin')) {
+    if (t.closest('#btnWelcomeGoogleLogin')) {
       window.Uwang.DriveSync.signIn(state);
+      return;
+    }
+    if (t.closest('#btnPreviewBypass')) {
+      previewUnlocked = true;
+      updateAuthOverlay();
+      return;
+    }
+    if (t.closest('#btnRecheckAccess')) {
+      (async () => {
+        const st = await window.Uwang.DriveSync.recheckAccess();
+        updateAuthOverlay();
+        if (st === 'approved') renderView();
+      })();
+      return;
+    }
+    if (t.closest('#btnPendingSignOut')) {
+      window.Uwang.DriveSync.signOut().then(() => updateAuthOverlay());
+      return;
+    }
+    if (t.closest('#btnForgotPin')) {
+      (async () => {
+        showToast('Membuka verifikasi email Google terhubung...');
+        const res = await window.Uwang.DriveSync.verifyEmailForPinReset(state);
+        if (res && res.ok) {
+          state.profile.pinEnabled = false;
+          state.profile.pinHash = '';
+          delete state.profile.pinCode;
+          pinUnlockedThisSession = true;
+          persistState();
+          pinBuffer = '';
+          renderPinDots();
+          updateAuthOverlay();
+          currentTab = 'pengaturan';
+          renderView();
+          showToast(`Email ${res.email || ''} terverifikasi! PIN lama dihapus — silakan buat PIN baru di Pengaturan.`);
+        } else {
+          showToast((res && res.reason) || 'Verifikasi email gagal', true);
+        }
+      })();
       return;
     }
     if (t.closest('#btnCloseModal')) {
@@ -1460,7 +2076,8 @@
     } catch (err) {
       // Fallback: ensure PIN overlay is still interactive even if storage fails
   
-      if ($('#pinOverlay')) $('#pinOverlay').classList.remove('active');
+      if ($('#pinOverlay')) pinUnlockedThisSession = true;
+        $('#pinOverlay').classList.remove('active');
     }
   }
   if (document.readyState === 'loading') {
