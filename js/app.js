@@ -14,7 +14,9 @@
   let justSignedInViaGoogle = false;
   let previewUnlocked = false;
   let adminRequestsCache = [];
-  const APP_VERSION = 'v1.1.0';
+  let APP_VERSION = 'v1.1.1';
+  window.Uwang = window.Uwang || {};
+  window.Uwang.APP_VERSION = APP_VERSION;
   let deferredInstallPrompt = null;
 
   const $ = (sel) => document.querySelector(sel);
@@ -1086,7 +1088,7 @@
             </div>
 
             <div style="text-align:center; font-size:0.84rem; color:var(--ink-muted); padding-top:4px;">
-              <strong>Uwang v1.1.0</strong> &bull; &copy; 2026 Uwang Harianku
+              <strong>Uwang ${APP_VERSION}</strong> &bull; &copy; 2026 Uwang Harianku
             </div>
           </div>
         </div>
@@ -2187,6 +2189,31 @@
   }
 
   async function init() {
+    if (location.protocol.startsWith('http')) {
+      try {
+        const mRes = await fetch('./manifest.json', { cache: 'no-cache' });
+        if (mRes && mRes.ok) {
+          const mJson = await mRes.json();
+          const lmRaw = mRes.headers.get('last-modified') || document.lastModified;
+          let stamp = '';
+          if (lmRaw) {
+            const d = new Date(lmRaw);
+            if (!isNaN(d.getTime())) {
+              const tgl = d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short' });
+              const jam = d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', hour12: false });
+              stamp = ` • ${tgl} ${jam}`;
+            }
+          }
+          if (mJson && mJson.version) {
+            APP_VERSION = 'v' + String(mJson.version).replace(/^v/i, '') + stamp;
+            window.Uwang.APP_VERSION = APP_VERSION;
+          }
+        }
+      } catch (_) {}
+    }
+    document.querySelectorAll('.app-version-text').forEach((el) => {
+      el.innerHTML = `${APP_VERSION} &bull; &copy; 2026 Uwang Harianku`;
+    });
     state = await window.Uwang.DB.loadState();
     window.Uwang.AppState = state;
     updateThemeAndScroll();

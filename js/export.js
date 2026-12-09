@@ -179,7 +179,7 @@
     ctx.fillText('Catatan Tuan Krabs: "Jangan boros, jaga uangmu!"', 110, H - 84);
     ctx.fillStyle = '#5C5952';
     ctx.font = '18px sans-serif';
-    ctx.fillText('Uwang v1.1.0 • © 2026 Uwang Harianku', 110, H - 52);
+    ctx.fillText(`Uwang ${window.Uwang.APP_VERSION || 'v1.1.0'} • © 2026 Uwang Harianku`, 110, H - 52);
 
     const link = document.createElement('a');
     link.download = `uwang-struk-${yearMonth}.png`;
