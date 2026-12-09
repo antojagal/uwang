@@ -15,25 +15,64 @@
     window.print();
   }
 
-  function drawWalletMark(ctx, x, y) {
+  function loadSvgAsImage(svgString) {
+    return new Promise((resolve) => {
+      try {
+        let fixed = svgString;
+        if (!fixed.includes('xmlns=')) {
+          fixed = fixed.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ');
+        }
+        const blob = new Blob([fixed], { type: 'image/svg+xml;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const img = new Image();
+        img.onload = () => {
+          URL.revokeObjectURL(url);
+          resolve(img);
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(url);
+          // Fallback to data URI
+          const img2 = new Image();
+          img2.onload = () => resolve(img2);
+          img2.onerror = () => resolve(null);
+          img2.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(fixed);
+        };
+        img.src = url;
+      } catch (e) {
+        resolve(null);
+      }
+    });
+  }
+
+  function drawFallbackWalletMark(ctx, x, y) {
     ctx.save();
     ctx.strokeStyle = '#1E1E24';
     ctx.lineWidth = 2.5;
-    ctx.strokeRect(x, y - 18, 24, 18);
+    ctx.strokeRect(x, y - 22, 26, 22);
     ctx.beginPath();
-    ctx.moveTo(x + 16, y - 9);
-    ctx.lineTo(x + 24, y - 9);
+    ctx.moveTo(x + 17, y - 11);
+    ctx.lineTo(x + 26, y - 11);
     ctx.stroke();
     ctx.restore();
   }
 
-  function exportReceiptPNG(state, yearMonth) {
+  async function exportReceiptPNG(state, yearMonth) {
     const fin = window.Uwang.Finance;
     const summary = fin.getMonthlySummary(state, yearMonth);
     const totalAsset = fin.getTotalAsset(state);
+    const walletsToShow = state.wallets.slice(0, 14);
+    const badgeImgs = await Promise.all(
+      walletsToShow.map((w) => {
+        const svg = window.Uwang.Icons && window.Uwang.Icons.getWalletBadge
+          ? window.Uwang.Icons.getWalletBadge(w.name, 30)
+          : '';
+        return svg ? loadSvgAsImage(svg) : Promise.resolve(null);
+      })
+    );
 
     const W = 900;
-    const H = 1120;
+    const extraH = Math.max(0, walletsToShow.length - 8) * 46;
+    const H = 1120 + extraH;
     const canvas = document.createElement('canvas');
     canvas.width = W;
     canvas.height = H;
@@ -115,15 +154,21 @@
     ctx.font = 'bold 28px sans-serif';
     ctx.fillText('Rincian Dompet:', 110, y);
     y += 48;
-    for (const w of state.wallets.slice(0, 8)) {
-      drawWalletMark(ctx, 118, y);
+
+    walletsToShow.forEach((w, idx) => {
+      const img = badgeImgs[idx];
+      if (img) {
+        ctx.drawImage(img, 114, y - 24, 30, 30);
+      } else {
+        drawFallbackWalletMark(ctx, 116, y);
+      }
       ctx.fillStyle = '#1E1E24';
       ctx.font = '24px sans-serif';
-      ctx.fillText(w.name, 154, y);
+      ctx.fillText(w.name, 158, y);
       ctx.font = 'bold 24px sans-serif';
       ctx.fillText(fin.formatRupiah(w.balance, false), 520, y);
-      y += 44;
-    }
+      y += 46;
+    });
 
     ctx.fillStyle = '#E63946';
     ctx.font = 'italic bold 24px sans-serif';

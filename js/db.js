@@ -5,6 +5,7 @@
   const DB_VERSION = 1;
   const STORE_NAME = 'uwang_store';
   const STATE_KEY = 'main_state_v1';
+  const PIN_SALT = 'uwang_salt_2026_';
 
   const DEFAULT_STATE = {
     version: 1,
@@ -14,11 +15,13 @@
       email: '',
       pinEnabled: true,
       pinCode: '12345',
+      pinHash: '',
+      biometricEnabled: false,
+      biometricCredId: '',
       darkMode: false,
       privacyMode: false,
       paydayDay: 25,
-      paydayEndOfMonth: false,
-      oauthClientId: ''
+      paydayEndOfMonth: false
     },
     wallets: [
       { id: 'w_cash', name: 'CASH', icon: '', balance: 850000 },
@@ -51,6 +54,42 @@
     transactions: []
   };
 
+  async function hashPin(pin) {
+    const raw = `${PIN_SALT}${String(pin || '')}`;
+    try {
+      if (window.crypto && window.crypto.subtle && window.TextEncoder) {
+        const buf = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw));
+        return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
+      }
+    } catch (_) {}
+    let h = 2166136261;
+    for (let i = 0; i < raw.length; i++) {
+      h ^= raw.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return `fnv_${(h >>> 0).toString(16)}`;
+  }
+
+  async function verifyPin(inputPin, profile) {
+    if (!profile) return inputPin === '12345';
+    const candidateHash = await hashPin(inputPin);
+    if (profile.pinHash) {
+      return candidateHash === profile.pinHash;
+    }
+    return inputPin === (profile.pinCode || '12345');
+  }
+
+  function validateImportedState(parsed) {
+    if (!parsed || typeof parsed !== 'object') return false;
+    if (!Array.isArray(parsed.wallets) || !Array.isArray(parsed.categories) || !Array.isArray(parsed.transactions)) {
+      return false;
+    }
+    parsed.profile = Object.assign({}, DEFAULT_STATE.profile, parsed.profile || {});
+    parsed.goals = Array.isArray(parsed.goals) ? parsed.goals : [];
+    parsed.favorites = Array.isArray(parsed.favorites) ? parsed.favorites : [];
+    return true;
+  }
+
   function seedSampleTransactions() {
     const now = new Date();
     const y = now.getFullYear();
@@ -71,19 +110,29 @@
         reject(new Error('IndexedDB unavailable'));
         return;
       }
-      const req = indexedDB.open(DB_NAME, DB_VERSION);
-      req.onupgradeneeded = (e) => {
-        const db = e.target.result;
-        if (!db.objectStoreNames.contains(STORE_NAME)) {
-          db.createObjectStore(STORE_NAME);
-        }
-      };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (!settled) { settled = true; reject(new Error('IndexedDB timeout')); }
+      }, 400);
+      try {
+        const req = indexedDB.open(DB_NAME, DB_VERSION);
+        req.onupgradeneeded = (e) => {
+          const db = e.target.result;
+          if (!db.objectStoreNames.contains(STORE_NAME)) {
+            db.createObjectStore(STORE_NAME);
+          }
+        };
+        req.onsuccess = () => { if (!settled) { settled = true; clearTimeout(timer); resolve(req.result); } };
+        req.onerror = () => { if (!settled) { settled = true; clearTimeout(timer); reject(req.error); } };
+        req.onblocked = () => { if (!settled) { settled = true; clearTimeout(timer); reject(new Error('IndexedDB blocked')); } };
+      } catch (err) {
+        if (!settled) { settled = true; clearTimeout(timer); reject(err); }
+      }
     });
   }
 
   async function loadState() {
+    let loaded = null;
     try {
       const db = await openDB();
       const val = await new Promise((resolve, reject) => {
@@ -92,17 +141,31 @@
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => reject(req.error);
       });
-      if (val && val.wallets) return val;
-    } catch (err) {
+      if (val && val.wallets) loaded = val;
+    } catch (_) {}
+
+    if (!loaded) {
       try {
         const ls = localStorage.getItem('uwang_fallback_state');
-        if (ls) return JSON.parse(ls);
+        if (ls) {
+          const parsed = JSON.parse(ls);
+          if (parsed && parsed.wallets) loaded = parsed;
+        }
       } catch (_) {}
     }
-    const fresh = JSON.parse(JSON.stringify(DEFAULT_STATE));
-    fresh.transactions = seedSampleTransactions();
-    await saveState(fresh);
-    return fresh;
+
+    if (!loaded) {
+      loaded = JSON.parse(JSON.stringify(DEFAULT_STATE));
+      loaded.transactions = seedSampleTransactions();
+    }
+
+    loaded.profile = Object.assign({}, DEFAULT_STATE.profile, loaded.profile || {});
+    if (!loaded.profile.pinHash) {
+      loaded.profile.pinHash = await hashPin(loaded.profile.pinCode || '12345');
+      delete loaded.profile.pinCode;
+    }
+    await saveState(loaded);
+    return loaded;
   }
 
   async function saveState(state) {
@@ -123,6 +186,9 @@
 
   window.Uwang.DB = {
     DEFAULT_STATE,
+    hashPin,
+    verifyPin,
+    validateImportedState,
     loadState,
     saveState
   };
