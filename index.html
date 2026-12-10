@@ -51,7 +51,7 @@
     <div class="crab-scroll-thumb" id="crabScrollThumb"></div>
   </div>
 
-  <!-- PIN 5-Digit + Biometric + Google Cloud Lock Screen (Default: 12345) -->
+  <!-- 3-Layer Auth & 6-Digit PIN + Biometric Lock Screen -->
   <div id="pinOverlay" class="pin-overlay">
     <div class="sketch-card" style="padding:22px 20px; width:100%; max-width:365px; text-align:center;">
       <div id="pinMascot" style="display:inline-block; margin-bottom:4px;"></div>
@@ -77,10 +77,21 @@
         </div>
       </div>
 
+      <!-- Mode C0: Sudah terhubung Google & belum aktifkan PIN/Biometrik (hanya tombol Masuk) -->
+      <div id="authEnterBox" style="display:none;">
+        <h2 id="enterGreetingTitle" class="font-hand" style="margin:2px 0; font-size:1.65rem;">Selamat Datang!</h2>
+        <p id="enterUserInfo" style="margin:0 0 14px; font-size:0.86rem; color:var(--ink-muted);">Akun Google Anda sudah terhubung.</p>
+        <div style="display:grid; gap:9px;">
+          <button id="btnEnterApp" class="sketch-btn sketch-btn-primary" style="width:100%; font-size:1rem;">Masuk</button>
+          <button id="btnEnterSwitchAccount" type="button" class="auth-subtle-link">Bukan akun Anda? Keluar / Ganti Akun</button>
+        </div>
+      </div>
+
       <!-- Mode C: Kunci PIN (Hanya tampil jika PIN diaktifkan di Pengaturan) -->
       <div id="authPinBox" style="display:none;">
         <h2 class="font-hand" style="margin:2px 0; font-size:1.65rem;">Buka Buku Uwang</h2>
-        <p style="margin:0 0 12px; font-size:0.86rem; color:var(--ink-muted);">Masukkan 6 digit PIN keamanan Anda</p>
+        <p style="margin:0 0 4px; font-size:0.86rem; color:var(--ink-muted);">Masukkan 6 digit PIN keamanan Anda</p>
+        <p id="pinUserInfo" style="margin:0 0 12px; font-size:0.78rem; color:var(--ink-muted);"></p>
         <div id="pinDots" style="display:flex; justify-content:center; gap:12px; margin-bottom:14px;">
           <span class="pin-dot"></span><span class="pin-dot"></span><span class="pin-dot"></span><span class="pin-dot"></span><span class="pin-dot"></span><span class="pin-dot"></span>
         </div>
@@ -93,6 +104,7 @@
         <div style="display:grid; gap:8px; margin-top:14px;">
           <button id="btnBiometricLogin" class="sketch-btn sketch-btn-primary" style="width:100%; font-size:0.96rem;">Masuk dengan Sidik Jari / Wajah</button>
           <button id="btnForgotPin" class="sketch-btn" style="width:100%; font-size:0.86rem; min-height:38px;">Lupa PIN? Reset via Email Google</button>
+          <button id="btnPinSwitchAccount" type="button" class="auth-subtle-link">Keluar / Ganti Akun</button>
         </div>
       </div>
 
@@ -138,6 +150,7 @@
             <input id="headerSearchInput" class="sketch-input" style="min-height:36px; padding:5px 12px 5px 32px; width:190px; font-size:0.86rem;" placeholder="Cari transaksi..." />
             <span id="headerSearchIcon" style="position:absolute; left:10px; top:50%; transform:translateY(-50%); pointer-events:none; opacity:0.65;"></span>
           </div>
+          <button id="btnHeaderNotes" class="sketch-btn" style="padding:6px 9px; min-height:36px;" aria-label="Catatan" title="Catatan"></button>
           <button id="btnHeaderBell" class="sketch-btn" style="padding:6px 9px; min-height:36px;" aria-label="Notifikasi"></button>
           <button id="driveBadge" class="sketch-btn" style="padding:5px 11px; min-height:36px; font-size:0.86rem; background:#D8F3DC; color:#1B4332;">Masuk Google</button>
         </div>

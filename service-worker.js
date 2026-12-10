@@ -1,4 +1,4 @@
-const CACHE_NAME = 'uwang-pwa-v1.1.6';
+const CACHE_NAME = 'uwang-pwa-v1.1.16';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -11,6 +11,7 @@ const CORE_ASSETS = [
   './js/mascot.js',
   './js/export.js',
   './js/app.js',
+  './icons/badge-96.png',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon.svg'
