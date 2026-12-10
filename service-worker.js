@@ -1,4 +1,4 @@
-const CACHE_NAME = 'uwang-pwa-v1.1.1';
+const CACHE_NAME = 'uwang-pwa-v1.1.6';
 const CORE_ASSETS = [
   './',
   './index.html',
