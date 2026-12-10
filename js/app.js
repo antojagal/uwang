@@ -7,14 +7,18 @@
   let currentYearMonth = new Date().toISOString().slice(0, 7);
   let txFilter = 'all';
   let txSearch = '';
+  let noteFilter = 'all';
+  let noteSearch = '';
   let pinBuffer = '';
   let chartMode = '6m';
   let notifShownSession = false;
   let pinUnlockedThisSession = false;
+  let sessionEntered = false;
   let justSignedInViaGoogle = false;
+  let authCheckTimedOut = false;
   let previewUnlocked = false;
   let adminRequestsCache = [];
-  let APP_VERSION = 'v1.1.6';
+  let APP_VERSION = 'v1.1.16';
   window.Uwang = window.Uwang || {};
   window.Uwang.APP_VERSION = APP_VERSION;
   let deferredInstallPrompt = null;
@@ -122,12 +126,11 @@
       const ok = await window.Uwang.DB.verifyPin(pinBuffer, state.profile);
       if (ok) {
         pinUnlockedThisSession = true;
-        pinUnlockedThisSession = true;
-        $('#pinOverlay').classList.remove('active');
+        sessionEntered = true;
         pinBuffer = '';
         renderPinDots();
+        updateAuthOverlay();
         showToast('Buku catatan Uwang terbuka!');
-        check24HourReminder();
       } else {
         showToast('PIN salah! Coba lagi atau gunakan Reset PIN.', true);
         pinBuffer = '';
@@ -145,6 +148,7 @@
     const overlay = $('#pinOverlay');
     const wBox = $('#authWelcomeBox');
     const pBox = $('#authPendingBox');
+    const eBox = $('#authEnterBox');
     const pinBox = $('#authPinBox');
     if (!overlay || !wBox || !pBox || !pinBox) return;
 
@@ -152,6 +156,8 @@
     const isConn = ds.isConnected();
     const accStatus = ds.getAccessStatus();
     const hasPin = Boolean(state && state.profile && state.profile.pinEnabled && state.profile.pinHash);
+    let wasConnectedBefore = false;
+    try { wasConnectedBefore = localStorage.getItem('uwang_google_connected') === '1'; } catch (_) {}
 
     if ($('#btnWelcomeGoogleLogin')) {
       $('#btnWelcomeGoogleLogin').innerHTML = `${ic('googleG', 18)}<span>Masuk dengan Google</span>`;
@@ -163,9 +169,25 @@
       $('#btnBiometricLogin').style.display = (state && state.profile && state.profile.biometricEnabled) ? 'flex' : 'none';
     }
 
+    // If user was already connected and Firebase is still restoring session on startup,
+    // show clean Enter box ("Memuat sesi...") instead of flashing "Masuk dengan Google".
+    if (!isConn && wasConnectedBefore && !authCheckTimedOut && window.firebase && ds.isAuthReady && !ds.isAuthReady()) {
+      wBox.style.display = 'none';
+      pBox.style.display = 'none';
+      if (eBox) eBox.style.display = 'block';
+      pinBox.style.display = 'none';
+      if ($('#enterGreetingTitle')) $('#enterGreetingTitle').textContent = `Halo, ${(state && state.profile && state.profile.name) || 'Sobat Uwang'}!`;
+      if ($('#enterUserInfo')) $('#enterUserInfo').textContent = 'Memeriksa sesi Google tersimpan...';
+      if ($('#btnEnterApp')) $('#btnEnterApp').style.display = 'none';
+      document.body.classList.add('uwang-locked');
+      overlay.classList.add('active');
+      return;
+    }
+
     if (!isConn && (isOfficialHost() || !previewUnlocked)) {
       wBox.style.display = 'block';
       pBox.style.display = 'none';
+      if (eBox) eBox.style.display = 'none';
       pinBox.style.display = 'none';
       document.body.classList.add('uwang-locked');
       overlay.classList.add('active');
@@ -175,6 +197,7 @@
     if (isConn && accStatus !== 'approved') {
       wBox.style.display = 'none';
       pBox.style.display = 'block';
+      if (eBox) eBox.style.display = 'none';
       pinBox.style.display = 'none';
       const u = ds.getCurrentUser();
       if ($('#pendingStatusTitle')) {
@@ -196,7 +219,30 @@
     if (hasPin && !pinUnlockedThisSession) {
       wBox.style.display = 'none';
       pBox.style.display = 'none';
+      if (eBox) eBox.style.display = 'none';
       pinBox.style.display = 'block';
+      const u = ds.getCurrentUser();
+      if ($('#pinUserInfo')) {
+        const em = (u && u.email) || (state && state.profile && state.profile.email) || '';
+        $('#pinUserInfo').textContent = em ? `Akun: ${em}` : '';
+      }
+      document.body.classList.add('uwang-locked');
+      overlay.classList.add('active');
+      return;
+    }
+
+    // Connected & approved, and user has NOT enabled PIN/biometrics:
+    // Show clean single "Masuk" button (no Google button or popup!) until clicked.
+    if (isConn && accStatus === 'approved' && !hasPin && !sessionEntered && !justSignedInViaGoogle) {
+      wBox.style.display = 'none';
+      pBox.style.display = 'none';
+      if (eBox) eBox.style.display = 'block';
+      pinBox.style.display = 'none';
+      const u = ds.getCurrentUser();
+      const dispName = (u && u.displayName) ? u.displayName.split(' ')[0] : ((state && state.profile && state.profile.name) || 'Sobat Uwang');
+      if ($('#enterGreetingTitle')) $('#enterGreetingTitle').textContent = `Halo, ${dispName}!`;
+      if ($('#enterUserInfo')) $('#enterUserInfo').textContent = `Terhubung sebagai ${(u && u.email) || (state && state.profile && state.profile.email) || 'Akun Google'}`;
+      if ($('#btnEnterApp')) $('#btnEnterApp').style.display = 'inline-flex';
       document.body.classList.add('uwang-locked');
       overlay.classList.add('active');
       return;
@@ -261,7 +307,7 @@
 
   async function authenticateBiometric() {
     if (!isWebAuthnReady()) {
-      showToast('Sidik jari / wajah aktif di HTTPS (GitHub Pages). Gunakan PIN 12345 untuk preview ini.');
+      showToast('Sidik jari / wajah aktif saat dibuka melalui HTTPS (GitHub Pages).');
       return;
     }
     if (!state.profile.biometricCredId) {
@@ -281,9 +327,10 @@
       });
       if (assertion) {
         pinUnlockedThisSession = true;
-        $('#pinOverlay').classList.remove('active');
+        sessionEntered = true;
         pinBuffer = '';
         renderPinDots();
+        updateAuthOverlay();
         showToast('Verifikasi biometrik berhasil!');
       }
     } catch (_) {
@@ -371,6 +418,7 @@
       ['dompet', 'wallet', 'Dompet'],
       ['anggaran', 'chart', 'Anggaran'],
       ['transaksi', 'transfer', 'Transaksi'],
+      ['catatan', 'note', 'Catatan'],
       ['laporan', 'report', 'Laporan'],
       ['pengaturan', 'settings', 'Pengaturan']
     ];
@@ -408,6 +456,10 @@
     if ($('#headerSearchWrap')) {
       $('#headerSearchWrap').style.display = window.innerWidth >= 768 ? 'block' : 'none';
       $('#headerSearchIcon').innerHTML = ic('search', 15);
+    }
+    if ($('#btnHeaderNotes')) {
+      $('#btnHeaderNotes').innerHTML = ic('note', 18);
+      $('#btnHeaderNotes').style.background = currentTab === 'catatan' ? 'var(--stabilo)' : '';
     }
     if ($('#btnHeaderBell')) {
       const notifInfo = window.Uwang.Finance.hasTxInLast24Hours(state);
@@ -911,6 +963,102 @@
           </div>
         </div>
       `;
+    } else if (currentTab === 'catatan') {
+      if (!Array.isArray(state.notes)) state.notes = [];
+      const q = noteSearch.trim().toLowerCase();
+      const filteredNotes = state.notes
+        .filter((n) => {
+          if (noteFilter === 'pinned' && !n.pinned) return false;
+          if (noteFilter === 'checklist' && n.type !== 'checklist') return false;
+          if (noteFilter === 'text' && n.type === 'checklist') return false;
+          if (q) {
+            const hay = `${n.title || ''} ${n.body || ''} ${(n.items || []).map((it) => it.text).join(' ')}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          return true;
+        })
+        .sort((a, b) => {
+          if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
+          return (b.updatedAt || 0) - (a.updatedAt || 0);
+        });
+      const pinnedCount = state.notes.filter((n) => n.pinned).length;
+      root.innerHTML = `
+        <div class="dashboard-grid">
+          <div class="sketch-card anim-stagger-pop" style="padding:18px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+              <div>
+                <h2 class="font-hand" style="margin:0; font-size:1.55rem;">Catatan &amp; Daftar Belanja</h2>
+                <div style="font-size:0.84rem; color:var(--ink-muted);">${state.notes.length} catatan tersimpan${pinnedCount ? ` &bull; ${pinnedCount} disematkan` : ''}</div>
+              </div>
+              <button id="btnNewNote" class="sketch-btn sketch-btn-primary">${ic('plus', 17)} Catatan Baru</button>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+              <input id="inpNoteSearch" class="sketch-input" style="flex:1; min-width:190px;" value="${esc(noteSearch)}" placeholder="Cari judul, isi catatan, atau daftar belanja..."/>
+              <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                ${[
+                  ['all', 'Semua'],
+                  ['pinned', 'Disematkan'],
+                  ['checklist', 'Checklist'],
+                  ['text', 'Catatan']
+                ].map(([fId, fLbl]) => `<button class="sketch-btn note-filter-btn ${noteFilter === fId ? 'sketch-btn-primary' : ''}" data-nfilter="${fId}" style="min-height:36px; padding:5px 11px; font-size:0.86rem;">${fLbl}</button>`).join('')}
+              </div>
+            </div>
+          </div>
+
+          ${filteredNotes.length === 0 ? `
+            <div class="sketch-card anim-stagger-pop" style="padding:28px 18px; text-align:center;">
+              <div style="font-weight:800; font-size:1.05rem; margin-bottom:6px;">${state.notes.length === 0 ? 'Belum ada catatan' : 'Catatan tidak ditemukan'}</div>
+              <p style="margin:0 0 14px; font-size:0.86rem; color:var(--ink-muted);">Simpan ide, daftar belanja, atau rencana tagihan langsung di Uwang tanpa keluar aplikasi.</p>
+              <button id="btnNewNoteEmpty" class="sketch-btn sketch-btn-primary">${ic('plus', 17)} Buat Catatan Pertama</button>
+            </div>
+          ` : `
+            <div class="notes-grid">
+              ${filteredNotes.map((n) => {
+                const colorCls = n.color && n.color !== 'default' ? `note-card-${n.color}` : '';
+                const dStr = new Date(n.updatedAt || n.createdAt || Date.now()).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
+                const items = Array.isArray(n.items) ? n.items : [];
+                const doneCount = items.filter((it) => it.done).length;
+                return `
+                  <div class="sketch-card anim-stagger-pop ${colorCls}" style="padding:16px; display:flex; flex-direction:column; gap:10px;">
+                    <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+                      <div style="min-width:0;">
+                        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                          ${n.pinned ? `<span class="badge-pill" style="font-size:0.72rem; padding:2px 7px;">Disematkan</span>` : ''}
+                          ${n.type === 'checklist' ? `<span class="badge-pill" style="font-size:0.72rem; padding:2px 7px; background:var(--paper-elevated);">${doneCount}/${items.length} selesai</span>` : ''}
+                        </div>
+                        <h3 class="font-hand" style="margin:4px 0 0; font-size:1.3rem; word-break:break-word;">${esc(n.title || 'Tanpa Judul')}</h3>
+                        <div style="font-size:0.76rem; color:var(--ink-muted);">${dStr}</div>
+                      </div>
+                      <div style="display:flex; gap:5px; flex-shrink:0;">
+                        <button class="sketch-btn note-pin-btn" data-noteid="${esc(n.id)}" style="min-height:30px; padding:3px 8px; font-size:0.78rem;" title="${n.pinned ? 'Lepas Sematan' : 'Sematkan'}">${n.pinned ? 'Lepas' : 'Pin'}</button>
+                        <button class="sketch-btn note-edit-btn" data-noteid="${esc(n.id)}" style="min-height:30px; padding:3px 8px; font-size:0.78rem;" title="Edit">${ic('edit', 14)}</button>
+                        <button class="sketch-btn sketch-btn-danger note-del-btn" data-noteid="${esc(n.id)}" style="min-height:30px; padding:3px 8px; font-size:0.78rem;" title="Hapus">✕</button>
+                      </div>
+                    </div>
+
+                    ${n.type === 'checklist' ? `
+                      <div style="display:grid; gap:6px;">
+                        ${items.length === 0 ? `<div style="font-size:0.84rem; color:var(--ink-muted);">Daftar masih kosong</div>` : items.map((it, idx) => `
+                          <label style="display:flex; align-items:flex-start; gap:8px; cursor:pointer; font-size:0.9rem;">
+                            <input type="checkbox" class="note-check-toggle" data-noteid="${esc(n.id)}" data-idx="${idx}" ${it.done ? 'checked' : ''} style="margin-top:3px; width:16px; height:16px; accent-color:var(--ink);"/>
+                            <span style="${it.done ? 'text-decoration:line-through; opacity:0.6;' : ''}">${esc(it.text)}</span>
+                          </label>
+                        `).join('')}
+                      </div>
+                    ` : `
+                      <div style="font-size:0.9rem; line-height:1.5; white-space:pre-wrap; word-break:break-word;">${esc(n.body || '')}</div>
+                    `}
+
+                    <div style="margin-top:auto; padding-top:8px; border-top:1.5px dashed var(--line-color); display:flex; justify-content:flex-end;">
+                      <button class="sketch-btn note-to-tx-btn" data-noteid="${esc(n.id)}" style="min-height:32px; padding:4px 10px; font-size:0.8rem;">${ic('plus', 14)} Jadikan Transaksi</button>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          `}
+        </div>
+      `;
     } else if (currentTab === 'pengaturan') {
       const driveConn = window.Uwang.DriveSync.isConnected();
       root.innerHTML = `
@@ -1188,7 +1336,175 @@
     return { amount, date, note: note ? `Struk: ${note}` : 'Belanja Struk' };
   }
 
-  function openCatatModal(defaultType = 'expense', editTx = null, autoOpenScan = false) {
+  function extractNoteAmount(note) {
+    if (!note) return 0;
+    const text = `${note.title || ''} ${note.body || ''} ${(note.items || []).map((i) => i.text).join(' ')}`;
+    const mRb = text.match(/(\d+(?:[.,]\d+)?)\s*(?:rb|ribu|k)\b/i);
+    if (mRb) return Math.round(Number(mRb[1].replace(',', '.')) * 1000) || 0;
+    const mNum = text.match(/(?:rp\.?\s*)?(\d{1,3}(?:[.,]\d{3})+|\d{4,})/i);
+    if (mNum) return Number(mNum[1].replace(/[^0-9]/g, '')) || 0;
+    return 0;
+  }
+
+  function openNoteModal(editNote = null) {
+    if (!Array.isArray(state.notes)) state.notes = [];
+    const modal = $('#modalBackdrop');
+    const body = $('#modalBody');
+    const isEdit = Boolean(editNote);
+    let noteType = isEdit ? (editNote.type || 'text') : 'text';
+    let noteColor = isEdit ? (editNote.color || 'default') : 'yellow';
+    let items = isEdit && Array.isArray(editNote.items) ? editNote.items.map((x) => Object.assign({}, x)) : [{ id: 'ni_1', text: '', done: false }];
+    let titleVal = isEdit ? (editNote.title || '') : '';
+    let bodyVal = isEdit ? (editNote.body || '') : '';
+    let pinnedVal = isEdit ? Boolean(editNote.pinned) : false;
+
+    const COLORS = [
+      ['default', 'var(--paper-elevated)', 'Kertas'],
+      ['yellow', '#FFF3BF', 'Kuning'],
+      ['mint', '#D3F9D8', 'Hijau'],
+      ['pink', '#FFE3E3', 'Merah Muda'],
+      ['blue', '#E7F5FF', 'Biru']
+    ];
+
+    function draw() {
+      body.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+          <h3 class="font-hand" style="margin:0; font-size:1.45rem;">${isEdit ? 'Edit Catatan' : 'Catatan Baru'}</h3>
+          <button type="button" id="btnCloseModal" class="sketch-btn" style="min-height:34px; padding:4px 10px;">✕</button>
+        </div>
+        <form id="noteForm" style="display:grid; gap:10px;">
+          <div style="display:flex; gap:8px;">
+            <button type="button" class="sketch-btn note-type-tab ${noteType === 'text' ? 'sketch-btn-primary' : ''}" data-ntype="text" style="flex:1; min-height:36px;">Catatan Bebas</button>
+            <button type="button" class="sketch-btn note-type-tab ${noteType === 'checklist' ? 'sketch-btn-primary' : ''}" data-ntype="checklist" style="flex:1; min-height:36px;">Checklist Belanja</button>
+          </div>
+          <input id="inpNoteTitle" class="sketch-input" value="${esc(titleVal)}" placeholder="Judul catatan (mis. Belanja Mingguan)" required/>
+          ${noteType === 'text' ? `
+            <textarea id="inpNoteBody" class="sketch-input" rows="5" style="resize:vertical; line-height:1.5;" placeholder="Tulis catatan, ide, atau rincian di sini...">${esc(bodyVal)}</textarea>
+          ` : `
+            <div style="display:grid; gap:6px; max-height:38vh; overflow-y:auto; padding-right:2px;">
+              ${items.map((it, idx) => `
+                <div style="display:flex; gap:6px; align-items:center;">
+                  <input type="checkbox" class="note-modal-chk" data-idx="${idx}" ${it.done ? 'checked' : ''} style="width:17px; height:17px; accent-color:var(--ink);"/>
+                  <input type="text" class="sketch-input note-modal-item" data-idx="${idx}" value="${esc(it.text)}" placeholder="Item #${idx + 1} (mis. Telur 28000)" style="min-height:36px; padding:6px 10px;"/>
+                  <button type="button" class="sketch-btn sketch-btn-danger note-modal-del" data-idx="${idx}" style="min-height:34px; padding:4px 9px;">✕</button>
+                </div>
+              `).join('')}
+            </div>
+            <button type="button" id="btnAddNoteItem" class="sketch-btn" style="min-height:36px;">${ic('plus', 15)} Tambah Baris Item</button>
+          `}
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; padding:4px 0;">
+            <div style="display:flex; align-items:center; gap:8px;">
+              <span style="font-size:0.82rem; font-weight:700;">Warna:</span>
+              ${COLORS.map(([cid, bg, lbl]) => `<button type="button" class="note-color-dot ${noteColor === cid ? 'active' : ''}" data-ncolor="${cid}" title="${lbl}" style="background:${bg};"></button>`).join('')}
+            </div>
+            <label style="display:inline-flex; align-items:center; gap:6px; font-size:0.86rem; font-weight:700; cursor:pointer;">
+              <input type="checkbox" id="chkNotePinned" ${pinnedVal ? 'checked' : ''} style="width:16px; height:16px; accent-color:var(--ink);"/> Sematkan
+            </label>
+          </div>
+          <button type="submit" id="btnSaveNote" class="sketch-btn sketch-btn-primary" style="width:100%;">Simpan Catatan</button>
+        </form>
+      `;
+
+      const syncDraftFields = () => {
+        if ($('#inpNoteTitle')) titleVal = $('#inpNoteTitle').value;
+        if ($('#inpNoteBody')) bodyVal = $('#inpNoteBody').value;
+        if ($('#chkNotePinned')) pinnedVal = $('#chkNotePinned').checked;
+        $$('.note-modal-item').forEach((inp) => {
+          const i = Number(inp.getAttribute('data-idx'));
+          if (items[i]) items[i].text = inp.value;
+        });
+        $$('.note-modal-chk').forEach((chk) => {
+          const i = Number(chk.getAttribute('data-idx'));
+          if (items[i]) items[i].done = chk.checked;
+        });
+      };
+
+      $$('.note-type-tab').forEach((b) => {
+        b.onclick = () => {
+          syncDraftFields();
+          noteType = b.getAttribute('data-ntype');
+          if (noteType === 'checklist' && items.length === 0) items.push({ id: `ni_${Date.now()}`, text: '', done: false });
+          draw();
+        };
+      });
+      $$('.note-color-dot').forEach((b) => {
+        b.onclick = () => {
+          syncDraftFields();
+          noteColor = b.getAttribute('data-ncolor');
+          draw();
+        };
+      });
+      if ($('#btnAddNoteItem')) {
+        $('#btnAddNoteItem').onclick = () => {
+          syncDraftFields();
+          items.push({ id: `ni_${Date.now()}_${items.length}`, text: '', done: false });
+          draw();
+          const allInputs = $$('.note-modal-item');
+          if (allInputs.length) allInputs[allInputs.length - 1].focus();
+        };
+      }
+      $$('.note-modal-del').forEach((b) => {
+        b.onclick = () => {
+          syncDraftFields();
+          const idx = Number(b.getAttribute('data-idx'));
+          items.splice(idx, 1);
+          if (items.length === 0) items.push({ id: `ni_${Date.now()}`, text: '', done: false });
+          draw();
+        };
+      });
+      $('#noteForm').onsubmit = (e) => {
+        e.preventDefault();
+        syncDraftFields();
+        const cleanTitle = (titleVal || '').trim();
+        if (!cleanTitle) {
+          showToast('Masukkan judul catatan dulu!', true);
+          return;
+        }
+        const cleanItems = items.map((it) => ({
+          id: it.id || `ni_${Date.now()}`,
+          text: String(it.text || '').trim(),
+          done: Boolean(it.done)
+        })).filter((it) => it.text);
+        if (isEdit) {
+          const idx = state.notes.findIndex((x) => x.id === editNote.id);
+          if (idx >= 0) {
+            state.notes[idx] = Object.assign({}, state.notes[idx], {
+              title: cleanTitle,
+              type: noteType,
+              body: noteType === 'text' ? bodyVal : '',
+              items: noteType === 'checklist' ? cleanItems : [],
+              color: noteColor,
+              pinned: pinnedVal,
+              updatedAt: Date.now()
+            });
+          }
+        } else {
+          state.notes.unshift({
+            id: `note_${Date.now()}`,
+            title: cleanTitle,
+            type: noteType,
+            body: noteType === 'text' ? bodyVal : '',
+            items: noteType === 'checklist' ? cleanItems : [],
+            color: noteColor,
+            pinned: pinnedVal,
+            createdAt: Date.now(),
+            updatedAt: Date.now()
+          });
+        }
+        triggerPrimarySlashFX($('#btnSaveNote'), 'ズバッ! Tersimpan!');
+        triggerCoinBurst(true);
+        persistState();
+        modal.classList.remove('active');
+        showToast(isEdit ? 'Catatan diperbarui!' : 'Catatan disimpan!');
+        renderView();
+      };
+    }
+
+    draw();
+    modal.classList.add('active');
+  }
+
+  function openCatatModal(defaultType = 'expense', editTx = null, autoOpenScan = false, prefill = null) {
     const modal = $('#modalBackdrop');
     const body = $('#modalBody');
     const cats = (type) => state.categories.filter((c) => c.type === type);
@@ -1196,13 +1512,13 @@
 
     function renderForm(type) {
       const catList = cats(type);
-      const initAmt = isEdit ? editTx.amount : '';
+      const initAmt = isEdit ? editTx.amount : (prefill && prefill.amount ? prefill.amount : '');
       const initWallet = isEdit ? editTx.walletId : (state.wallets[0] ? state.wallets[0].id : '');
       const initToWallet = isEdit && editTx.toWalletId ? editTx.toWalletId : (state.wallets[1] ? state.wallets[1].id : '');
       const initCat = isEdit ? editTx.categoryId : (catList[0] ? catList[0].id : '');
       const initGoal = isEdit ? editTx.goalId : '';
       const initDate = isEdit ? editTx.date : new Date().toISOString().slice(0, 10);
-      const initNote = isEdit ? (editTx.note || '') : '';
+      const initNote = isEdit ? (editTx.note || '') : (prefill && prefill.note ? prefill.note : '');
 
       body.innerHTML = `
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; gap:8px;">
@@ -1609,7 +1925,7 @@
           await reg.showNotification(title, {
             body: bodyText,
             icon: './icons/icon-192.png',
-            badge: './icons/icon-192.png',
+            badge: './icons/badge-96.png',
             tag: 'uwang-24h-reminder'
           });
           return true;
@@ -2016,6 +2332,11 @@
     if ($('#chkBiometricEnabled')) {
       $('#chkBiometricEnabled').onchange = async (e) => {
         if (e.target.checked) {
+          if (!state.profile.pinHash) {
+            e.target.checked = false;
+            showToast('Buat PIN 6 digit terlebih dahulu sebelum mengaktifkan Biometrik!', true);
+            return;
+          }
           const ok = await registerBiometric();
           if (!ok) e.target.checked = false;
         } else {
@@ -2034,9 +2355,12 @@
       el.onmouseenter = showTip;
     });
     if ($('#selReminderHour')) {
-      $('#selReminderHour').onchange = (e) => {
+      $('#selReminderHour').onchange = async (e) => {
         state.profile.reminderHour = Number(e.target.value);
         persistState();
+        if (state.profile.reminderHour !== -1 && typeof ensureDefaultSystemNotification === 'function') {
+          await ensureDefaultSystemNotification();
+        }
         showToast(state.profile.reminderHour === -1 ? 'Pengingat otomatis dinonaktifkan.' : `Pengingat diatur pukul ${String(state.profile.reminderHour).padStart(2, '0')}:00!`);
       };
     }
@@ -2084,6 +2408,7 @@
         state.profile.pinEnabled = false;
         state.profile.pinUserSet = false;
         state.profile.biometricEnabled = false;
+        state.profile.biometricCredId = '';
         delete state.profile.pinCode;
         pinUnlockedThisSession = true;
         persistState();
@@ -2141,6 +2466,75 @@
         renderView();
       };
     });
+    if ($('#btnNewNote')) $('#btnNewNote').onclick = () => openNoteModal();
+    if ($('#btnNewNoteEmpty')) $('#btnNewNoteEmpty').onclick = () => openNoteModal();
+    if ($('#inpNoteSearch')) {
+      $('#inpNoteSearch').oninput = (e) => {
+        noteSearch = e.target.value;
+        renderView();
+        const el = $('#inpNoteSearch');
+        if (el) { el.focus(); el.setSelectionRange(noteSearch.length, noteSearch.length); }
+      };
+    }
+    $$('.note-filter-btn').forEach((b) => {
+      b.onclick = () => {
+        noteFilter = b.getAttribute('data-nfilter') || 'all';
+        renderView();
+      };
+    });
+    $$('.note-pin-btn').forEach((b) => {
+      b.onclick = () => {
+        const nid = b.getAttribute('data-noteid');
+        const note = (state.notes || []).find((x) => x.id === nid);
+        if (note) {
+          note.pinned = !note.pinned;
+          note.updatedAt = Date.now();
+          persistState();
+          renderView();
+        }
+      };
+    });
+    $$('.note-edit-btn').forEach((b) => {
+      b.onclick = () => {
+        const nid = b.getAttribute('data-noteid');
+        const note = (state.notes || []).find((x) => x.id === nid);
+        if (note) openNoteModal(note);
+      };
+    });
+    $$('.note-del-btn').forEach((b) => {
+      b.onclick = () => {
+        const nid = b.getAttribute('data-noteid');
+        state.notes = (state.notes || []).filter((x) => x.id !== nid);
+        persistState();
+        showToast('Catatan dihapus!');
+        renderView();
+      };
+    });
+    $$('.note-check-toggle').forEach((chk) => {
+      chk.onchange = () => {
+        const nid = chk.getAttribute('data-noteid');
+        const idx = Number(chk.getAttribute('data-idx'));
+        const note = (state.notes || []).find((x) => x.id === nid);
+        if (note && note.items && note.items[idx]) {
+          note.items[idx].done = chk.checked;
+          note.updatedAt = Date.now();
+          persistState();
+          renderView();
+        }
+      };
+    });
+    $$('.note-to-tx-btn').forEach((b) => {
+      b.onclick = () => {
+        const nid = b.getAttribute('data-noteid');
+        const note = (state.notes || []).find((x) => x.id === nid);
+        if (note) {
+          openCatatModal('expense', null, false, {
+            amount: extractNoteAmount(note),
+            note: note.title || ''
+          });
+        }
+      };
+    });
     if ($('#btnSaveProfile')) {
       $('#btnSaveProfile').onclick = () => {
         state.profile.name = $('#inpProfileName').value.trim() || 'Sobat Uwang';
@@ -2161,15 +2555,34 @@
       };
     }
 
-    if ($('#btnDriveSignIn')) $('#btnDriveSignIn').onclick = () => window.Uwang.DriveSync.signIn(state);
-    if ($('#btnDriveSignOut')) $('#btnDriveSignOut').onclick = () => { window.Uwang.DriveSync.signOut(); renderView(); };
+    if ($('#btnDriveSignIn')) {
+      $('#btnDriveSignIn').onclick = () => {
+        justSignedInViaGoogle = true;
+        window.Uwang.DriveSync.signIn(state).then((ok) => {
+          if (!ok) justSignedInViaGoogle = false;
+        });
+      };
+    }
+    if ($('#btnDriveSignOut')) {
+      $('#btnDriveSignOut').onclick = async () => {
+        sessionEntered = false;
+        pinUnlockedThisSession = false;
+        justSignedInViaGoogle = false;
+        await window.Uwang.DriveSync.signOut();
+        updateAuthOverlay();
+        renderView();
+      };
+    }
     if ($('#btnDriveSyncNow')) $('#btnDriveSyncNow').onclick = () => window.Uwang.DriveSync.syncWithDrive(state, true);
 
     if ($('#btnAddCat')) {
       $('#btnAddCat').onclick = () => {
         const name = $('#inpNewCatName').value.trim();
         const type = $('#selNewCatType').value;
-        if (!name) return;
+        if (!name) {
+          showToast('Masukkan nama kategori dulu!', true);
+          return;
+        }
         state.categories.push({ id: `c_${Date.now()}`, name, type, icon: '', limit: type === 'expense' ? 500000 : 0 });
         persistState();
         showToast(`Kategori "${name}" ditambahkan!`);
@@ -2201,6 +2614,7 @@
           }
         };
         reader.readAsText(file);
+        e.target.value = '';
       };
     }
   }
@@ -2269,14 +2683,29 @@
         }
       };
     }
+    if ($('#btnHeaderNotes')) {
+      $('#btnHeaderNotes').onclick = () => {
+        currentTab = 'catatan';
+        renderView();
+      };
+    }
     if ($('#btnHeaderBell')) {
       $('#btnHeaderBell').onclick = () => openNotifModal();
     }
 
     window.Uwang.DriveSync.setStatusListener((status, label) => {
-      showToast(label, status === 'need_client_id' || status === 'error');
+      if (status === 'pulled' && window.Uwang.AppState) {
+        state = window.Uwang.AppState;
+      }
+      const overlayOpen = $('#pinOverlay') && $('#pinOverlay').classList.contains('active');
+      if (!overlayOpen || status === 'need_client_id' || status === 'error' || status === 'offline' || status === 'access_update') {
+        showToast(label, status === 'need_client_id' || status === 'error');
+      }
       if (justSignedInViaGoogle && (status === 'connected' || status === 'pulled')) {
         pinUnlockedThisSession = true;
+        sessionEntered = true;
+        justSignedInViaGoogle = false;
+      } else if (status === 'error' || status === 'disconnected' || status === 'offline') {
         justSignedInViaGoogle = false;
       }
       updateAuthOverlay();
@@ -2284,6 +2713,12 @@
       if (status === 'pulled' || status === 'connected') renderView();
     });
     window.Uwang.DriveSync.initGoogleAuth(state);
+    setTimeout(() => {
+      if (window.Uwang.DriveSync.isAuthReady && !window.Uwang.DriveSync.isAuthReady()) {
+        authCheckTimedOut = true;
+        updateAuthOverlay();
+      }
+    }, 2500);
 
     window.addEventListener('scroll', updateThemeAndScroll, { passive: true });
     setupPWABanner();
@@ -2357,7 +2792,14 @@
     }
     if (t.closest('#btnWelcomeGoogleLogin')) {
       justSignedInViaGoogle = true;
-      window.Uwang.DriveSync.signIn(state);
+      window.Uwang.DriveSync.signIn(state).then((ok) => {
+        if (!ok) justSignedInViaGoogle = false;
+      });
+      return;
+    }
+    if (t.closest('#btnEnterApp')) {
+      sessionEntered = true;
+      updateAuthOverlay();
       return;
     }
     if (t.closest('#btnPreviewBypass')) {
@@ -2373,7 +2815,10 @@
       })();
       return;
     }
-    if (t.closest('#btnPendingSignOut')) {
+    if (t.closest('#btnPendingSignOut') || t.closest('#btnEnterSwitchAccount') || t.closest('#btnPinSwitchAccount')) {
+      sessionEntered = false;
+      pinUnlockedThisSession = false;
+      justSignedInViaGoogle = false;
       window.Uwang.DriveSync.signOut().then(() => updateAuthOverlay());
       return;
     }
@@ -2386,6 +2831,7 @@
           state.profile.pinHash = '';
           delete state.profile.pinCode;
           pinUnlockedThisSession = true;
+          sessionEntered = true;
           persistState();
           pinBuffer = '';
           renderPinDots();

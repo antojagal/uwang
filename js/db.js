@@ -47,6 +47,7 @@
       { id: 'g_1', name: 'Dana Darurat', target: 15000000, saved: 6500000, icon: '' },
       { id: 'g_2', name: 'Laptop Baru', target: 12000000, saved: 4200000, icon: '' }
     ],
+    notes: [],
     favorites: [
       { id: 'f_1', label: 'Kopi Pagi', amount: 18000, type: 'expense', categoryId: 'c_makan', walletId: 'w_gopay', icon: '' },
       { id: 'f_2', label: 'Makan Siang', amount: 35000, type: 'expense', categoryId: 'c_makan', walletId: 'w_cash', icon: '' },
@@ -99,6 +100,7 @@
     parsed.profile = Object.assign({}, DEFAULT_STATE.profile, parsed.profile || {});
     parsed.goals = Array.isArray(parsed.goals) ? parsed.goals : [];
     parsed.favorites = Array.isArray(parsed.favorites) ? parsed.favorites : [];
+    parsed.notes = Array.isArray(parsed.notes) ? parsed.notes : [];
     return true;
   }
 

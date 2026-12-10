@@ -17,7 +17,8 @@
   let fbAuth = null;
   let fbDb = null;
   let currentUser = null;
-  let accessStatus = 'guest'; // 'guest' | 'approved' | 'pending' | 'rejected'
+  let accessStatus = 'guest';
+  let authReady = false; // 'guest' | 'approved' | 'pending' | 'rejected'
   let syncTimer = null;
   let onStatusChange = () => {};
 
@@ -29,18 +30,34 @@
     return Boolean(currentUser && (currentUser.email || '').toLowerCase() === ADMIN_EMAIL);
   }
 
+  function getCachedAccess(email) {
+    try {
+      return email ? localStorage.getItem(`uwang_access_cache_${email}`) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function setCachedAccess(email, status) {
+    try {
+      if (email && status) localStorage.setItem(`uwang_access_cache_${email}`, status);
+    } catch (_) {}
+  }
+
   async function checkUserAccess(user) {
     if (!user || !fbDb) return { status: 'guest', isAdmin: false };
     const email = (user.email || '').toLowerCase();
     if (email === ADMIN_EMAIL) {
+      setCachedAccess(email, 'approved');
       return { status: 'approved', isAdmin: true };
     }
     try {
       const allowSnap = await fbDb.collection('allowed_users').doc(email).get();
       if (allowSnap.exists) {
         const d = allowSnap.data() || {};
-        if (d.active === true) return { status: 'approved', isAdmin: false };
-        return { status: 'rejected', isAdmin: false };
+        const st = d.active === true ? 'approved' : 'rejected';
+        setCachedAccess(email, st);
+        return { status: st, isAdmin: false };
       }
       await fbDb.collection('access_requests').doc(user.uid).set({
         uid: user.uid,
@@ -49,9 +66,12 @@
         status: 'pending',
         requestedAt: Date.now()
       }, { merge: true });
+      setCachedAccess(email, 'pending');
       return { status: 'pending', isAdmin: false };
     } catch (_) {
-      return { status: 'pending', isAdmin: false };
+      const cached = getCachedAccess(email);
+      if (cached === 'approved') return { status: 'approved', isAdmin: false };
+      return { status: cached === 'rejected' ? 'rejected' : 'pending', isAdmin: false };
     }
   }
 
@@ -122,6 +142,7 @@
         fbDb = window.firebase.firestore();
 
         fbAuth.onAuthStateChanged(async (user) => {
+          authReady = true;
           currentUser = user || null;
           if (user) {
             try { localStorage.setItem('uwang_google_connected', '1'); } catch (_) {}
@@ -263,6 +284,7 @@
 
   window.Uwang.DriveSync = {
     isConnected: () => Boolean(currentUser),
+    isAuthReady: () => authReady,
     isAdmin,
     getAccessStatus: () => accessStatus,
     getCurrentUser: () => currentUser,
