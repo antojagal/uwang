@@ -14,7 +14,7 @@
   let justSignedInViaGoogle = false;
   let previewUnlocked = false;
   let adminRequestsCache = [];
-  let APP_VERSION = 'v1.1.1';
+  let APP_VERSION = 'v1.1.6';
   window.Uwang = window.Uwang || {};
   window.Uwang.APP_VERSION = APP_VERSION;
   let deferredInstallPrompt = null;
@@ -1416,18 +1416,16 @@
               if (parsed.type !== type) {
                 renderForm(parsed.type);
               }
-              setTimeout(() => {
-                if (parsed.amount > 0 && $('#inpTxAmount')) $('#inpTxAmount').value = parsed.amount;
-                if (parsed.walletId && $('#selTxWallet')) $('#selTxWallet').value = parsed.walletId;
-                if (parsed.categoryId && $('#selTxCat')) $('#selTxCat').value = parsed.categoryId;
-                if (parsed.note && $('#inpTxNote')) $('#inpTxNote').value = parsed.note;
-                const sb = $('#scanReceiptStatus');
-                if (sb) {
-                  sb.style.display = 'block';
-                  sb.textContent = `Suara terbaca: "${spoken}"`;
-                }
-                showToast('Catatan suara berhasil diisi!');
-              }, 30);
+              if (parsed.amount > 0 && $('#inpTxAmount')) $('#inpTxAmount').value = String(parsed.amount);
+              if (parsed.walletId && $('#selTxWallet')) $('#selTxWallet').value = parsed.walletId;
+              if (parsed.categoryId && $('#selTxCat')) $('#selTxCat').value = parsed.categoryId;
+              if (parsed.note && $('#inpTxNote')) $('#inpTxNote').value = parsed.note;
+              const sb = $('#scanReceiptStatus');
+              if (sb) {
+                sb.style.display = 'block';
+                sb.textContent = `Suara terbaca: "${spoken}"`;
+              }
+              showToast('Catatan suara berhasil diisi!');
             };
             rec.onerror = () => {
               if (stBox) {
@@ -1859,7 +1857,8 @@
           walletId: fav.walletId,
           note: `${esc(fav.label)} (Quick-Tap)`
         });
-        triggerPrimarySlashFX(btn, 'ピタッ! 1-Tap!');
+        triggerPrimarySlashFX(btn, 'ズバッ! Mantap!');
+        triggerCoinBurst(false);
         persistState();
         showToast(`${esc(fav.label)} tercatat!`);
         renderView();
@@ -1964,17 +1963,35 @@
       };
     });
 
-    if ($('#btnExportPDF')) $('#btnExportPDF').onclick = () => window.Uwang.Export.exportPDFReport();
+    if ($('#btnExportPDF')) $('#btnExportPDF').onclick = () => {
+      triggerPrimarySlashFX($('#btnExportPDF'), 'ズバッ! Mantap!');
+      triggerCoinBurst(true);
+      window.Uwang.Export.exportPDFReport();
+    };
     if ($('#btnExportExcel')) $('#btnExportExcel').onclick = () => {
+      triggerPrimarySlashFX($('#btnExportExcel'), 'ズバッ! Mantap!');
+      triggerCoinBurst(true);
       window.Uwang.Export.exportExcel(state, currentYearMonth);
       showToast('Laporan Excel (.xls) diunduh!');
     };
-    if ($('#btnExportPNG')) $('#btnExportPNG').onclick = () => {
-      window.Uwang.Export.exportReceiptPNG(state, currentYearMonth);
-      showToast('Struk HD PNG diunduh!');
+    if ($('#btnExportPNG')) $('#btnExportPNG').onclick = async () => {
+      triggerPrimarySlashFX($('#btnExportPNG'), 'ズバッ! Mantap!');
+      triggerCoinBurst(true);
+      await window.Uwang.Export.exportReceiptPNG(state, currentYearMonth);
+      showToast('Struk Ultra-HD PNG diunduh!');
     };
-    if ($('#btnExportJSON')) $('#btnExportJSON').onclick = () => window.Uwang.Export.exportJSON(state);
-    if ($('#btnExportJSONSettings')) $('#btnExportJSONSettings').onclick = () => window.Uwang.Export.exportJSON(state);
+    if ($('#btnExportJSON')) $('#btnExportJSON').onclick = () => {
+      triggerPrimarySlashFX($('#btnExportJSON'), 'ズバッ! Mantap!');
+      triggerCoinBurst(true);
+      window.Uwang.Export.exportJSON(state);
+      showToast('Backup JSON diunduh!');
+    };
+    if ($('#btnExportJSONSettings')) $('#btnExportJSONSettings').onclick = () => {
+      triggerPrimarySlashFX($('#btnExportJSONSettings'), 'ズバッ! Mantap!');
+      triggerCoinBurst(true);
+      window.Uwang.Export.exportJSON(state);
+      showToast('Backup JSON diunduh!');
+    };
 
     if ($('#chkDarkMode')) {
       $('#chkDarkMode').onchange = (e) => {

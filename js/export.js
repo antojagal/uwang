@@ -44,6 +44,30 @@
     });
   }
 
+  function loadImageSrc(src) {
+    return new Promise((resolve) => {
+      if (!src) return resolve(null);
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => resolve(null);
+      img.src = src;
+    });
+  }
+
+  function drawRoundedRectPath(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+  }
+
   function drawFallbackWalletMark(ctx, x, y) {
     ctx.save();
     ctx.strokeStyle = '#1E1E24';
@@ -61,19 +85,23 @@
     const summary = fin.getMonthlySummary(state, yearMonth);
     const totalAsset = fin.getTotalAsset(state);
     const walletsToShow = state.wallets.slice(0, 14);
-    const SCALE = 2;
-    const badgeImgs = await Promise.all(
-      walletsToShow.map((w) => {
+    const SCALE = 3;
+    const krabsSrc = window.Uwang.Mascot && window.Uwang.Mascot.getKrabsDataUri
+      ? window.Uwang.Mascot.getKrabsDataUri()
+      : '';
+    const [krabsImg, ...badgeImgs] = await Promise.all([
+      loadImageSrc(krabsSrc),
+      ...walletsToShow.map((w) => {
         const svg = window.Uwang.Icons && window.Uwang.Icons.getWalletBadge
           ? window.Uwang.Icons.getWalletBadge(w.name, 30 * SCALE)
           : '';
         return svg ? loadSvgAsImage(svg) : Promise.resolve(null);
       })
-    );
+    ]);
 
     const W = 900;
     const extraH = Math.max(0, walletsToShow.length - 8) * 46;
-    const H = 1120 + extraH;
+    const H = 1200 + extraH;
     const canvas = document.createElement('canvas');
     canvas.width = W * SCALE;
     canvas.height = H * SCALE;
@@ -99,6 +127,14 @@
     ctx.moveTo(78, 0);
     ctx.lineTo(78, H);
     ctx.stroke();
+
+    if (krabsImg) {
+      ctx.save();
+      ctx.globalAlpha = 0.085;
+      const wmSize = 390;
+      ctx.drawImage(krabsImg, (W - wmSize) / 2 + 12, (H - wmSize) / 2 - 20, wmSize, wmSize);
+      ctx.restore();
+    }
 
     ctx.strokeStyle = '#1E1E24';
     ctx.lineWidth = 6;
@@ -174,9 +210,54 @@
       y += 46;
     });
 
-    ctx.fillStyle = '#E63946';
-    ctx.font = 'italic bold 24px sans-serif';
-    ctx.fillText('Catatan Tuan Krabs: "Jangan boros, jaga uangmu!"', 110, H - 84);
+    // Tuan Krabs mascot + seamless speech bubble matching dashboard (#FFE64D)
+    const bY = H - 162;
+    if (krabsImg) {
+      ctx.drawImage(krabsImg, 108, bY, 78, 78);
+    }
+    const bx = 208;
+    const by = bY + 7;
+    const bw = W - 270;
+    const bh = 64;
+    const br = 16;
+
+    const brIos = 22;
+    function traceSpeechBubble(ox, oy) {
+      const x = bx + ox;
+      const y = by + oy;
+      ctx.beginPath();
+      ctx.moveTo(x + brIos, y);
+      ctx.lineTo(x + bw - brIos, y);
+      ctx.quadraticCurveTo(x + bw, y, x + bw, y + brIos);
+      ctx.lineTo(x + bw, y + bh - brIos);
+      ctx.quadraticCurveTo(x + bw, y + bh, x + bw - brIos, y + bh);
+      ctx.lineTo(x + 26, y + bh);
+      // Authentic iOS curved sweeping bottom-left tail
+      ctx.bezierCurveTo(x + 12, y + bh + 2, x - 4, y + bh + 4, x - 16, y + bh - 2);
+      ctx.bezierCurveTo(x - 4, y + bh - 10, x, y + bh - 18, x, y + bh - 28);
+      ctx.lineTo(x, y + brIos);
+      ctx.quadraticCurveTo(x, y, x + brIos, y);
+      ctx.closePath();
+    }
+
+    // Hard offset shadow (#1E1E24)
+    traceSpeechBubble(4, 4);
+    ctx.fillStyle = '#1E1E24';
+    ctx.fill();
+
+    // Dashboard stabilo yellow fill (#FFE64D) + crisp ink border
+    traceSpeechBubble(0, 0);
+    ctx.fillStyle = '#FFE64D';
+    ctx.fill();
+    ctx.strokeStyle = '#1E1E24';
+    ctx.lineWidth = 3;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+
+    ctx.fillStyle = '#1E1E24';
+    ctx.font = 'bold 23px sans-serif';
+    ctx.fillText('Tuan Krabs: "Jangan boros, jaga uangmu!"', bx + 22, by + 40);
+
     ctx.fillStyle = '#5C5952';
     ctx.font = '18px sans-serif';
     ctx.fillText(`Uwang ${window.Uwang.APP_VERSION || 'v1.1.0'} • © 2026 Uwang Harianku`, 110, H - 52);

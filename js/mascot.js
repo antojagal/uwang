@@ -239,6 +239,7 @@
   window.Uwang.Icons = { svgIcon, getWalletBadge };
   window.Uwang.Mascot = {
     getKrabsSVG,
+    getKrabsDataUri: () => KRABS_DATA_URI,
     getOverallMood,
     triggerKrabsReaction
   };

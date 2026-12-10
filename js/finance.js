@@ -297,7 +297,7 @@
     let amount = 0;
     const jtMatch = low.match(/(\d+(?:[.,]\d+)?)\s*(juta|jt)\b/);
     const rbMatch = low.match(/(\d+(?:[.,]\d+)?)\s*(ribu|rb|k)\b/);
-    const numMatch = low.match(/\b(\d[\d.,]*)\b/);
+    const numMatch = low.match(/(?:rp\.?\s*)?(\d+(?:[.,]\d{3})+|\d+)/i);
     if (jtMatch) {
       amount = Math.round(parseFloat(jtMatch[1].replace(',', '.')) * 1000000);
     } else if (rbMatch) {
@@ -315,10 +315,13 @@
     }
 
     let walletId = '';
+    let matchedWalletTerm = '';
     if (state && Array.isArray(state.wallets)) {
       const wMatch = state.wallets.find((w) => {
         const wn = w.name.toLowerCase();
-        return low.includes(wn) || (wn === 'cash' && (low.includes('tunai') || low.includes('kas')));
+        if (low.includes(wn)) { matchedWalletTerm = wn; return true; }
+        if (wn === 'cash' && (low.includes('tunai') || low.includes('kas'))) { matchedWalletTerm = low.includes('tunai') ? 'tunai' : 'kas'; return true; }
+        return false;
       });
       if (wMatch) walletId = wMatch.id;
     }
@@ -347,7 +350,27 @@
       }
     }
 
-    return { type, amount, walletId, categoryId, note: raw.slice(0, 60) };
+    // Build clean note by stripping amount, wallet phrase, and punctuation
+    let cleanNote = raw;
+    if (matchedWalletTerm) {
+      const escW = matchedWalletTerm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      cleanNote = cleanNote.replace(new RegExp(`(?:\\b(?:pakai|pake|via|lewat|dari|ke|dengan|menggunakan)\\s+(?:dompet\\s+)?)?\\b${escW}\\b`, 'ig'), '');
+    }
+    cleanNote = cleanNote
+      .replace(/(?:\brp\.?\s*)?\d+(?:[.,]\d+)*(?:\s*(?:juta|jt|ribu|rb|k))?\b/ig, '')
+      .replace(/\b(?:sepuluh|sebelas|dua|tiga|empat|lima|enam|tujuh|delapan|sembilan|seratus|setengah)\s+(?:puluh\s+)?(?:juta|ribu)\b/ig, '')
+      .replace(/\b(?:pakai|pake|via|lewat|sebesar|senilai|rupiah)\b/ig, '')
+      .replace(/[,;:.!?]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    if (cleanNote) {
+      cleanNote = cleanNote.charAt(0).toUpperCase() + cleanNote.slice(1);
+    } else {
+      cleanNote = raw.slice(0, 60);
+    }
+
+    return { type, amount, walletId, categoryId, note: cleanNote.slice(0, 60) };
   }
 
   function getFinancialHealthAndLeaks(state, yearMonth) {
