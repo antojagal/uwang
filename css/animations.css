@@ -160,8 +160,8 @@ body.screen-shake {
   background: var(--stabilo);
   color: #1E1E24;
   border: 2px solid #1E1E24;
-  border-radius: 12px;
-  padding: 6px 12px;
+  border-radius: 20px;
+  padding: 8px 14px;
   font-family: var(--font-hand);
   font-size: 0.9rem;
   font-weight: 700;
@@ -169,6 +169,26 @@ body.screen-shake {
   box-shadow: 2px 2px 0 #1E1E24;
   z-index: 80;
   animation: tooltipElastic 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.krabs-bubble::before {
+  content: '';
+  position: absolute;
+  top: -11px;
+  left: 16px;
+  width: 14px;
+  height: 12px;
+  background: #1E1E24;
+  clip-path: path('M 0 12 Q 3 4 1 0 Q 8 4 14 12 Z');
+}
+.krabs-bubble::after {
+  content: '';
+  position: absolute;
+  top: -8px;
+  left: 18px;
+  width: 11px;
+  height: 10px;
+  background: var(--stabilo);
+  clip-path: path('M 0 10 Q 2 3 1 0 Q 7 4 11 10 Z');
 }
 
 /* 9. Skeleton Shimmer (Diagonal Yellow-Cream Stabilo) */
