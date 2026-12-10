@@ -611,6 +611,24 @@ html, body {
 }
 .pin-overlay.active {
   display: flex;
+  align-items: flex-start;
+}
+.pin-overlay > .sketch-card {
+  margin: auto;
+}
+.auth-subtle-link {
+  background: none;
+  border: none;
+  padding: 6px 4px 2px;
+  font-family: inherit;
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.auth-subtle-link:hover {
+  color: var(--ink);
 }
 .pin-dot {
   width: 16px;
@@ -817,4 +835,37 @@ body.uwang-locked .mobile-floating-nav,
 body.uwang-locked .crab-scroll-track,
 body.uwang-locked .scroll-top-btn {
   display: none !important;
+}
+
+
+/* Catatan / Notes Page */
+.notes-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+}
+@media (min-width: 720px) {
+  .notes-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.note-card-yellow { background: #FFF3BF !important; color: #1E1E24; }
+.note-card-mint   { background: #D3F9D8 !important; color: #1E1E24; }
+.note-card-pink   { background: #FFE3E3 !important; color: #1E1E24; }
+.note-card-blue   { background: #E7F5FF !important; color: #1E1E24; }
+body.dark-notebook .note-card-yellow { background: #3D3518 !important; color: var(--ink); }
+body.dark-notebook .note-card-mint   { background: #1B3A26 !important; color: var(--ink); }
+body.dark-notebook .note-card-pink   { background: #3D1F25 !important; color: var(--ink); }
+body.dark-notebook .note-card-blue   { background: #1A2F42 !important; color: var(--ink); }
+.note-color-dot {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2.5px solid var(--ink);
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+.note-color-dot.active {
+  transform: scale(1.18);
+  box-shadow: 0 0 0 2px var(--paper-elevated), 0 0 0 4px var(--ink);
 }
