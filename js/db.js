@@ -9,7 +9,7 @@
 
   const DEFAULT_STATE = {
     version: 1,
-    updatedAt: Date.now(),
+    updatedAt: 0,
     profile: {
       name: 'Sobat Uwang',
       email: '',
@@ -174,12 +174,16 @@
         loaded.profile.pinHash = '';
       }
     }
-    await saveState(loaded);
+    if (typeof loaded.updatedAt !== 'number') loaded.updatedAt = 0;
+    await saveState(loaded, true);
     return loaded;
   }
 
-  async function saveState(state) {
-    state.updatedAt = Date.now();
+  async function saveState(state, preserveTimestamp = false) {
+    if (!preserveTimestamp || !state.updatedAt) {
+      if (!preserveTimestamp) state.updatedAt = Date.now();
+      else if (typeof state.updatedAt !== 'number') state.updatedAt = 0;
+    }
     try {
       const db = await openDB();
       await new Promise((resolve, reject) => {
@@ -194,8 +198,37 @@
     } catch (_) {}
   }
 
+  function createFreshUserState(name = 'Sobat Uwang', email = '') {
+    const fresh = JSON.parse(JSON.stringify(DEFAULT_STATE));
+    fresh.updatedAt = 0;
+    fresh.profile.name = name || 'Sobat Uwang';
+    fresh.profile.email = (email || '').toLowerCase();
+    fresh.wallets = fresh.wallets.map((w) => ({ ...w, balance: 0 }));
+    fresh.goals = [];
+    fresh.notes = [];
+    fresh.transactions = [];
+    return fresh;
+  }
+
+  async function clearLocalState() {
+    try {
+      const db = await openDB();
+      await new Promise((resolve) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        const req = tx.objectStore(STORE_NAME).delete(STATE_KEY);
+        req.onsuccess = () => resolve();
+        req.onerror = () => resolve();
+      });
+    } catch (_) {}
+    try {
+      localStorage.removeItem('uwang_fallback_state');
+    } catch (_) {}
+  }
+
   window.Uwang.DB = {
     DEFAULT_STATE,
+    createFreshUserState,
+    clearLocalState,
     hashPin,
     verifyPin,
     validateImportedState,

@@ -25,7 +25,7 @@
   let authCheckTimedOut = false;
   let previewUnlocked = false;
   let adminRequestsCache = [];
-  let APP_VERSION = 'v1.1.20';
+  let APP_VERSION = 'v1.1.28';
   window.Uwang = window.Uwang || {};
   window.Uwang.APP_VERSION = APP_VERSION;
   let deferredInstallPrompt = null;
@@ -140,6 +140,116 @@
     window.Uwang.AppState = state;
     window.Uwang.DB.saveState(state);
     window.Uwang.DriveSync.scheduleBackgroundSync(state);
+  }
+
+
+  const ID_MONTHS = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+  const ID_MONTHS_SHORT = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
+  const ID_DOW = ['Min','Sen','Sel','Rab','Kam','Jum','Sab'];
+
+  function formatDateIDShort(isoStr) {
+    if (!isoStr || !/^\d{4}-\d{2}-\d{2}$/.test(isoStr)) return 'Pilih Tanggal';
+    const [y, m, d] = isoStr.split('-').map(Number);
+    return `${d} ${ID_MONTHS_SHORT[m - 1] || ''} ${y}`;
+  }
+
+  function openSketchDatePicker({ value, onSelect }) {
+    const existing = document.querySelector('.uwang-dp-backdrop');
+    if (existing) existing.remove();
+
+    const todayIso = getLocalDateStr();
+    const initialIso = (value && /^\d{4}-\d{2}-\d{2}$/.test(value)) ? value : todayIso;
+    let [viewY, viewM] = initialIso.split('-').map(Number); // 1-12
+    let selectedIso = initialIso;
+
+    const backdrop = document.createElement('div');
+    backdrop.className = 'uwang-dp-backdrop';
+    backdrop.innerHTML = `<div class="uwang-dp-card" role="dialog" aria-label="Pilih Tanggal"></div>`;
+    const card = backdrop.querySelector('.uwang-dp-card');
+
+    function close() {
+      backdrop.remove();
+    }
+
+    function toIso(y, m, d) {
+      return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    }
+
+    function renderCal() {
+      const firstDow = new Date(viewY, viewM - 1, 1).getDay();
+      const daysInMonth = new Date(viewY, viewM, 0).getDate();
+      const prevDays = new Date(viewY, viewM - 1, 0).getDate();
+      const cells = [];
+
+      for (let i = firstDow - 1; i >= 0; i--) {
+        const d = prevDays - i;
+        const pm = viewM === 1 ? 12 : viewM - 1;
+        const py = viewM === 1 ? viewY - 1 : viewY;
+        cells.push({ iso: toIso(py, pm, d), day: d, out: true });
+      }
+      for (let d = 1; d <= daysInMonth; d++) {
+        cells.push({ iso: toIso(viewY, viewM, d), day: d, out: false });
+      }
+      while (cells.length % 7 !== 0) {
+        const d = cells.length - (firstDow + daysInMonth) + 1;
+        const nm = viewM === 12 ? 1 : viewM + 1;
+        const ny = viewM === 12 ? viewY + 1 : viewY;
+        cells.push({ iso: toIso(ny, nm, d), day: d, out: true });
+      }
+
+      card.innerHTML = `
+        <div class="uwang-dp-head">
+          <div class="uwang-dp-title font-hand">${ID_MONTHS[viewM - 1]} ${viewY}</div>
+          <div class="uwang-dp-nav">
+            <button type="button" class="uwang-dp-nav-btn" data-dp-nav="-1" aria-label="Bulan sebelumnya">&#8249;</button>
+            <button type="button" class="uwang-dp-nav-btn" data-dp-nav="1" aria-label="Bulan berikutnya">&#8250;</button>
+          </div>
+        </div>
+        <div class="uwang-dp-grid">
+          ${ID_DOW.map((dw) => `<div class="uwang-dp-dow">${dw}</div>`).join('')}
+          ${cells.map((c) => {
+            const cls = [
+              'uwang-dp-day',
+              c.out ? 'is-out' : '',
+              c.iso === todayIso ? 'is-today' : '',
+              c.iso === selectedIso ? 'is-selected' : ''
+            ].filter(Boolean).join(' ');
+            return `<button type="button" class="${cls}" data-dp-iso="${c.iso}">${c.day}</button>`;
+          }).join('')}
+        </div>
+        <div class="uwang-dp-foot">
+          <button type="button" class="sketch-btn" data-dp-act="close" style="min-height:32px; padding:4px 12px; font-size:0.82rem;">Tutup</button>
+          <button type="button" class="sketch-btn sketch-btn-primary" data-dp-act="today" style="min-height:32px; padding:4px 12px; font-size:0.82rem;">Hari Ini</button>
+        </div>
+      `;
+
+      card.querySelectorAll('[data-dp-nav]').forEach((b) => {
+        b.onclick = () => {
+          const dir = Number(b.getAttribute('data-dp-nav'));
+          viewM += dir;
+          if (viewM < 1) { viewM = 12; viewY -= 1; }
+          if (viewM > 12) { viewM = 1; viewY += 1; }
+          renderCal();
+        };
+      });
+      card.querySelectorAll('[data-dp-iso]').forEach((b) => {
+        b.onclick = () => {
+          const iso = b.getAttribute('data-dp-iso');
+          selectedIso = iso;
+          if (typeof onSelect === 'function') onSelect(iso);
+          close();
+        };
+      });
+      card.querySelector('[data-dp-act="close"]').onclick = close;
+      card.querySelector('[data-dp-act="today"]').onclick = () => {
+        if (typeof onSelect === 'function') onSelect(todayIso);
+        close();
+      };
+    }
+
+    backdrop.onclick = (e) => { if (e.target === backdrop) close(); };
+    document.body.appendChild(backdrop);
+    renderCal();
   }
 
   function renderPinDots() {
@@ -512,8 +622,11 @@
     const driveBtn = $('#driveBadge');
     if (driveBtn) {
       const conn = window.Uwang.DriveSync.isConnected();
-      driveBtn.innerHTML = conn ? `${ic('cloud', 16)} Cloud Terhubung ✓` : `${ic('cloud', 16)} Masuk Google`;
-      driveBtn.style.background = conn ? '#D8F3DC' : 'var(--stabilo)';
+      const syncingNow = window.Uwang._cloudSyncing === true;
+      driveBtn.innerHTML = conn
+        ? (syncingNow ? `${ic('cloud', 16)} Menyinkronkan...` : `${ic('cloud', 16)} Cloud Terhubung ✓`)
+        : `${ic('cloud', 16)} Masuk Google`;
+      driveBtn.style.background = conn ? (syncingNow ? 'var(--stabilo-soft, #FFF3B0)' : '#D8F3DC') : 'var(--stabilo)';
       driveBtn.style.color = '#1E1E24';
     }
   }
@@ -1273,21 +1386,9 @@
             </div>
           </div>
 
-          <!-- Kartu 4: Data & Kategori -->
+          <!-- Kartu 4: Data & Cadangan -->
           <div class="sketch-card anim-stagger-pop" style="padding:18px; display:grid; gap:14px;">
-            <div class="font-hand" style="font-size:1.25rem; font-weight:900;">4. Data &amp; Kategori</div>
-            <div>
-              <strong>Tambah Kategori Kustom</strong>
-              <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:6px;">
-                <input id="inpNewCatName" class="sketch-input" style="flex:1; min-width:150px;" placeholder="Nama kategori (mis. Kopi)"/>
-                <select id="selNewCatType" class="sketch-input" style="max-width:150px;">
-                  <option value="expense">Pengeluaran</option>
-                  <option value="income">Pemasukan</option>
-                  <option value="saving">Saving</option>
-                </select>
-                <button id="btnAddCat" class="sketch-btn sketch-btn-primary">${ic('plus', 17)} Tambah</button>
-              </div>
-            </div>
+            <div class="font-hand" style="font-size:1.25rem; font-weight:900;">4. Data &amp; Cadangan</div>
 
             ${driveConn ? `
               <div class="sketch-card" style="padding:12px; background:var(--paper-elevated);">
@@ -1763,7 +1864,7 @@
           <div>
             <label style="font-size:0.85rem; font-weight:700;">Tanggal & Catatan</label>
             <div style="display:flex; gap:8px;">
-              <input id="inpTxDate" type="date" class="sketch-input" style="max-width:155px;" value="${initDate}"/>
+              <input id="inpTxDate" type="hidden" value="${initDate}"/><button type="button" id="btnTxDatePicker" class="sketch-input uwang-dp-trigger" style="max-width:160px; flex-shrink:0;"><span>${formatDateIDShort(initDate)}</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><rect x="3" y="4" width="18" height="18" rx="3"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></button>
               <input id="inpTxNote" class="sketch-input" placeholder="Catatan singkat..." value="${esc(initNote)}"/>
             </div>
           </div>
@@ -1773,6 +1874,18 @@
       `;
 
       $$('.modal-type-btn').forEach((b) => { b.onclick = () => renderForm(b.getAttribute('data-mtype')); });
+      if ($('#btnTxDatePicker')) {
+        $('#btnTxDatePicker').onclick = () => {
+          openSketchDatePicker({
+            value: $('#inpTxDate') ? $('#inpTxDate').value : initDate,
+            onSelect: (iso) => {
+              if ($('#inpTxDate')) $('#inpTxDate').value = iso;
+              const lbl = $('#btnTxDatePicker span');
+              if (lbl) lbl.textContent = formatDateIDShort(iso);
+            }
+          });
+        };
+      }
       $$('.calc-op-btn').forEach((b) => {
         b.onclick = () => {
           const inp = $('#inpTxAmount');
@@ -1823,7 +1936,7 @@
           const parsed = parseReceiptText(res && res.data ? res.data.text : '');
           if (parsed.amount > 0) {
             $('#inpTxAmount').value = parsed.amount;
-            $('#inpTxDate').value = parsed.date;
+            $('#inpTxDate').value = parsed.date; if ($('#btnTxDatePicker span')) $('#btnTxDatePicker span').textContent = formatDateIDShort(parsed.date);
             $('#inpTxNote').value = parsed.note;
             stBox.textContent = `Struk terbaca: ${window.Uwang.Finance.formatRupiah(parsed.amount, false)} (${parsed.note})`;
             showToast('Struk berhasil dibaca!');
@@ -2899,22 +3012,9 @@
         renderView();
       };
     }
-    if ($('#btnDriveSyncNow')) $('#btnDriveSyncNow').onclick = () => window.Uwang.DriveSync.syncWithDrive(state, true);
+    if ($('#btnDriveSyncNow')) $('#btnDriveSyncNow').onclick = () => { window.Uwang._manualSyncToast = true; window.Uwang.DriveSync.syncWithDrive(state, true); };
 
-    if ($('#btnAddCat')) {
-      $('#btnAddCat').onclick = () => {
-        const name = $('#inpNewCatName').value.trim();
-        const type = $('#selNewCatType').value;
-        if (!name) {
-          showToast('Masukkan nama kategori dulu!', true);
-          return;
-        }
-        state.categories.push({ id: `c_${Date.now()}`, name, type, icon: '', limit: type === 'expense' ? 500000 : 0 });
-        persistState();
-        showToast(`Kategori "${name}" ditambahkan!`);
-        renderView();
-      };
-    }
+
     if ($('#inpImportJSON')) {
       $('#inpImportJSON').onchange = (e) => {
         const file = e.target.files[0];
@@ -2997,7 +3097,7 @@
     if ($('#driveBadge')) {
       $('#driveBadge').onclick = () => {
         if (!window.Uwang.DriveSync.isConnected()) window.Uwang.DriveSync.signIn(state);
-        else { currentTab = 'pengaturan'; renderView(); }
+        else { window.Uwang._manualSyncToast = true; window.Uwang.DriveSync.syncWithDrive(state, true); }
       };
     }
     if ($('#headerSearchInput')) {
@@ -3020,12 +3120,18 @@
     }
 
     window.Uwang.DriveSync.setStatusListener((status, label) => {
-      if (status === 'pulled' && window.Uwang.AppState) {
+      window.Uwang._cloudSyncing = (status === 'syncing');
+      if ((status === 'pulled' || status === 'disconnected' || status === 'account_reset') && window.Uwang.AppState) {
         state = window.Uwang.AppState;
       }
       const overlayOpen = $('#pinOverlay') && $('#pinOverlay').classList.contains('active');
-      if (!overlayOpen || status === 'need_client_id' || status === 'error' || status === 'offline' || status === 'access_update') {
+      const isAlertStatus = status === 'need_client_id' || status === 'error' || status === 'offline' || status === 'access_update';
+      const shouldToast = isAlertStatus || status === 'pulled' || status === 'disconnected' || (window.Uwang._manualSyncToast && status === 'connected');
+      if (shouldToast && (!overlayOpen || isAlertStatus)) {
         showToast(label, status === 'need_client_id' || status === 'error');
+        if (window.Uwang._manualSyncToast && (status === 'connected' || status === 'pulled' || status === 'error')) {
+          window.Uwang._manualSyncToast = false;
+        }
       }
       if (justSignedInViaGoogle && (status === 'connected' || status === 'pulled')) {
         const remoteHasPin = Boolean(state && state.profile && state.profile.pinEnabled && state.profile.pinHash);
@@ -3058,6 +3164,21 @@
         check24HourReminder();
       }
     });
+
+    document.addEventListener('click', (e) => {
+      const target = e.target;
+      if (target && target.tagName === 'INPUT' && target.type === 'date') {
+        e.preventDefault();
+        openSketchDatePicker({
+          value: target.value,
+          onSelect: (iso) => {
+            target.value = iso;
+            target.dispatchEvent(new Event('change', { bubbles: true }));
+            target.dispatchEvent(new Event('input', { bubbles: true }));
+          }
+        });
+      }
+    }, true);
 
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
       navigator.serviceWorker.register('./service-worker.js').catch(() => {});

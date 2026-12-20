@@ -20,6 +20,11 @@
   let accessStatus = 'guest';
   let authReady = false; // 'guest' | 'approved' | 'pending' | 'rejected'
   let syncTimer = null;
+  let unsubscribeBackup = null;
+  let hasPulledOnce = false;
+  let isApplyingRemote = false;
+  let lastPushedAt = 0;
+  let listenersBound = false;
   let onStatusChange = () => {};
 
   function setStatusListener(cb) {
@@ -149,17 +154,40 @@
             const access = await checkUserAccess(user);
             accessStatus = access.status;
             if (access.status === 'approved') {
-              if (window.Uwang.AppState && window.Uwang.AppState.profile) {
-                window.Uwang.AppState.profile.name = (user.displayName || '').split(' ')[0] || window.Uwang.AppState.profile.name;
-                window.Uwang.AppState.profile.email = user.email || '';
-                window.Uwang.DB.saveState(window.Uwang.AppState);
+              const nextEmail = (user.email || '').toLowerCase();
+              const firstName = (user.displayName || '').split(' ')[0] || 'Sobat Uwang';
+              let prevEmail = '';
+              try { prevEmail = (localStorage.getItem('uwang_active_email') || '').toLowerCase(); } catch (_) {}
+              if (!prevEmail && window.Uwang.AppState && window.Uwang.AppState.profile) {
+                prevEmail = (window.Uwang.AppState.profile.email || '').toLowerCase();
               }
+              if ((prevEmail && prevEmail !== nextEmail) || !window.Uwang.AppState || !window.Uwang.AppState.updatedAt) {
+                // Isolasi ketat per akun: hapus sisa data lokal akun sebelumnya & mulai dari state bersih Rp 0
+                if (prevEmail && prevEmail !== nextEmail && window.Uwang.DB.clearLocalState) {
+                  await window.Uwang.DB.clearLocalState();
+                }
+                if (window.Uwang.DB.createFreshUserState) {
+                  window.Uwang.AppState = window.Uwang.DB.createFreshUserState(firstName, nextEmail);
+                }
+                onStatusChange('account_reset', 'Memuat akun...');
+              } else if (window.Uwang.AppState && window.Uwang.AppState.profile) {
+                window.Uwang.AppState.profile.name = firstName || window.Uwang.AppState.profile.name;
+                window.Uwang.AppState.profile.email = nextEmail;
+              }
+              try { localStorage.setItem('uwang_active_email', nextEmail); } catch (_) {}
+              // PENTING: preserveTimestamp=true agar login tidak menimpa data Cloud
+              await window.Uwang.DB.saveState(window.Uwang.AppState, true);
+              hasPulledOnce = false;
               onStatusChange('connected', 'Cloud Terhubung');
               await syncWithDrive(window.Uwang.AppState, true);
+              attachRealtimeListener();
+              bindResumeListeners();
             } else {
               onStatusChange('access_update', access.status === 'rejected' ? 'Akses ditolak Admin' : 'Menunggu persetujuan Admin');
             }
           } else {
+            detachRealtimeListener();
+            hasPulledOnce = false;
             accessStatus = 'guest';
             try { localStorage.removeItem('uwang_google_connected'); } catch (_) {}
             onStatusChange('disconnected', 'Belum Login');
@@ -177,8 +205,11 @@
     const access = await checkUserAccess(currentUser);
     accessStatus = access.status;
     if (access.status === 'approved') {
+      hasPulledOnce = false;
       onStatusChange('connected', 'Akses disetujui! Selamat datang!');
       await syncWithDrive(window.Uwang.AppState, true);
+      attachRealtimeListener();
+      bindResumeListeners();
     } else {
       onStatusChange('access_update', access.status === 'rejected' ? 'Akses ditolak Admin' : 'Masih menunggu persetujuan Admin');
     }
@@ -278,12 +309,22 @@
     try {
       if (fbAuth) await fbAuth.signOut();
     } catch (_) {}
+    detachRealtimeListener();
+    hasPulledOnce = false;
+    lastPushedAt = 0;
     currentUser = null;
     accessStatus = 'guest';
     try {
       localStorage.removeItem('uwang_google_connected');
+      localStorage.removeItem('uwang_active_email');
       if (prevEmail) localStorage.removeItem(`uwang_access_cache_${prevEmail}`);
     } catch (_) {}
+    if (window.Uwang.DB && window.Uwang.DB.clearLocalState) {
+      await window.Uwang.DB.clearLocalState();
+    }
+    if (window.Uwang.DB && window.Uwang.DB.createFreshUserState) {
+      window.Uwang.AppState = window.Uwang.DB.createFreshUserState();
+    }
     onStatusChange('disconnected', 'Keluar dari akun Google');
   }
 
@@ -316,25 +357,104 @@
     }
   }
 
+  function normalizeRemoteState(remoteState) {
+    if (!remoteState || typeof remoteState !== 'object') return null;
+    if (!Array.isArray(remoteState.wallets) || !Array.isArray(remoteState.categories) || !Array.isArray(remoteState.transactions)) {
+      return null;
+    }
+    if (window.Uwang.DB && window.Uwang.DB.validateImportedState) {
+      window.Uwang.DB.validateImportedState(remoteState);
+    }
+    if (typeof remoteState.updatedAt !== 'number') remoteState.updatedAt = 0;
+    return remoteState;
+  }
+
+  async function applyRemoteState(remoteState, statusLabel = 'Data Cloud disinkronkan!') {
+    const valid = normalizeRemoteState(remoteState);
+    if (!valid) return false;
+    isApplyingRemote = true;
+    try {
+      window.Uwang.AppState = valid;
+      await window.Uwang.DB.saveState(valid, true);
+      onStatusChange('pulled', statusLabel);
+      return true;
+    } finally {
+      isApplyingRemote = false;
+    }
+  }
+
+  function detachRealtimeListener() {
+    if (typeof unsubscribeBackup === 'function') {
+      try { unsubscribeBackup(); } catch (_) {}
+    }
+    unsubscribeBackup = null;
+  }
+
+  function attachRealtimeListener() {
+    detachRealtimeListener();
+    if (!currentUser || accessStatus !== 'approved' || !fbDb) return;
+    const docRef = fbDb.collection('users').doc(currentUser.uid).collection('uwang').doc('backup');
+    unsubscribeBackup = docRef.onSnapshot(async (snap) => {
+      if (!snap.exists || isApplyingRemote) return;
+      if (snap.metadata && snap.metadata.hasPendingWrites) return;
+      const remoteState = snap.data();
+      const remoteTs = (remoteState && typeof remoteState.updatedAt === 'number') ? remoteState.updatedAt : 0;
+      const localState = window.Uwang.AppState;
+      const localTs = (localState && typeof localState.updatedAt === 'number') ? localState.updatedAt : 0;
+      if (remoteTs === lastPushedAt) return;
+      if (remoteTs > localTs || localTs === 0) {
+        hasPulledOnce = true;
+        await applyRemoteState(remoteState, 'Data tersinkron dari perangkat lain');
+      }
+    }, () => {});
+  }
+
+  function bindResumeListeners() {
+    if (listenersBound) return;
+    listenersBound = true;
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && currentUser && accessStatus === 'approved' && navigator.onLine) {
+        syncWithDrive(window.Uwang.AppState, true);
+      }
+    });
+    window.addEventListener('online', () => {
+      if (currentUser && accessStatus === 'approved') {
+        syncWithDrive(window.Uwang.AppState, true);
+      }
+    });
+  }
+
   async function syncWithDrive(state, checkRemoteFirst = false) {
     if (!currentUser || accessStatus !== 'approved' || !fbDb || !navigator.onLine || !state) return false;
+    const shouldCheckRemote = checkRemoteFirst || !hasPulledOnce;
     onStatusChange('syncing', 'Menyinkronkan...');
     try {
       const docRef = fbDb.collection('users').doc(currentUser.uid).collection('uwang').doc('backup');
-      if (checkRemoteFirst) {
-        const snap = await docRef.get();
+      if (shouldCheckRemote) {
+        const snap = await docRef.get({ source: 'server' }).catch(() => docRef.get());
+        hasPulledOnce = true;
         if (snap.exists) {
           const remoteState = snap.data();
-          if (remoteState && remoteState.updatedAt && remoteState.updatedAt > (state.updatedAt || 0)) {
-            window.Uwang.AppState = remoteState;
-            await window.Uwang.DB.saveState(remoteState);
-            onStatusChange('pulled', 'Data Cloud dipulihkan!');
-            return 'pulled';
+          const remoteTs = (remoteState && typeof remoteState.updatedAt === 'number') ? remoteState.updatedAt : 0;
+          const localTs = (typeof state.updatedAt === 'number') ? state.updatedAt : 0;
+          if (remoteTs > localTs || (localTs === 0 && remoteTs >= 0)) {
+            const pulled = await applyRemoteState(remoteState, 'Data Cloud dipulihkan!');
+            if (pulled) return 'pulled';
+          }
+          if (remoteTs === localTs && localTs > 0) {
+            onStatusChange('connected', 'Cloud Terhubung');
+            return 'connected';
           }
         }
       }
-      const payload = JSON.parse(JSON.stringify(state));
-      await docRef.set(payload, { merge: true });
+      const latestState = window.Uwang.AppState || state;
+      if (!latestState.updatedAt || latestState.updatedAt <= 0) {
+        latestState.updatedAt = Date.now();
+        await window.Uwang.DB.saveState(latestState, true);
+      }
+      const payload = JSON.parse(JSON.stringify(latestState));
+      lastPushedAt = payload.updatedAt;
+      await docRef.set(payload);
       await saveDailySnapshot(payload);
       onStatusChange('connected', 'Cloud Terhubung');
       return 'pushed';
@@ -345,11 +465,11 @@
   }
 
   function scheduleBackgroundSync(state) {
-    if (!currentUser || accessStatus !== 'approved' || !fbDb) return;
+    if (isApplyingRemote || !currentUser || accessStatus !== 'approved' || !fbDb) return;
     clearTimeout(syncTimer);
     syncTimer = setTimeout(() => {
-      syncWithDrive(state, false);
-    }, 1200);
+      syncWithDrive(window.Uwang.AppState || state, !hasPulledOnce);
+    }, 900);
   }
 
   window.Uwang.DriveSync = {
