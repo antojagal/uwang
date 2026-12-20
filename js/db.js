@@ -74,22 +74,9 @@
   }
 
   async function verifyPin(inputPin, profile) {
-    if (!profile) return inputPin === '123456';
+    if (!profile || !profile.pinHash) return false;
     const candidateHash = await hashPin(inputPin);
-    if (profile.pinHash) {
-      if (candidateHash === profile.pinHash) return true;
-      // Seamless migration if user still had legacy 5-digit default '12345' hash
-      if (!profile.pinLength && inputPin === '123456') {
-        const legacyHash = await hashPin('12345');
-        if (profile.pinHash === legacyHash) {
-          profile.pinHash = candidateHash;
-          profile.pinLength = 6;
-          return true;
-        }
-      }
-      return false;
-    }
-    return inputPin === (profile.pinCode || '123456');
+    return candidateHash === profile.pinHash;
   }
 
   function validateImportedState(parsed) {
@@ -174,6 +161,9 @@
     }
 
     loaded.profile = Object.assign({}, DEFAULT_STATE.profile, loaded.profile || {});
+    if (!Array.isArray(loaded.notes)) loaded.notes = [];
+    if (!Array.isArray(loaded.goals)) loaded.goals = [];
+    if (!Array.isArray(loaded.favorites)) loaded.favorites = [];
     if (loaded.profile.pinCode) {
       delete loaded.profile.pinCode;
     }

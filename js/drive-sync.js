@@ -208,13 +208,82 @@
     }
   }
 
+  function getLocalDateKey(dateObj = new Date()) {
+    const y = dateObj.getFullYear();
+    const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+    const d = String(dateObj.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+
+  async function saveDailySnapshot(payload) {
+    if (!currentUser || accessStatus !== 'approved' || !fbDb || !payload) return false;
+    const dateKey = getLocalDateKey();
+    const cacheKey = `uwang_last_daily_backup_${currentUser.uid}`;
+    try {
+      if (localStorage.getItem(cacheKey) === dateKey) return false;
+    } catch (_) {}
+    try {
+      const dailyCol = fbDb.collection('users').doc(currentUser.uid).collection('daily_backups');
+      await dailyCol.doc(dateKey).set({
+        date: dateKey,
+        savedAt: Date.now(),
+        data: payload
+      });
+      try { localStorage.setItem(cacheKey, dateKey); } catch (_) {}
+      // Trim older snapshots beyond 30 days
+      const snap = await dailyCol.orderBy('date', 'desc').get();
+      if (snap.docs.length > 30) {
+        const toDelete = snap.docs.slice(30);
+        await Promise.all(toDelete.map((d) => d.ref.delete().catch(() => {})));
+      }
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  async function listDailyBackups() {
+    if (!currentUser || accessStatus !== 'approved' || !fbDb) return [];
+    try {
+      const snap = await fbDb.collection('users').doc(currentUser.uid).collection('daily_backups')
+        .orderBy('date', 'desc').limit(30).get();
+      return snap.docs.map((d) => {
+        const v = d.data() || {};
+        return {
+          date: v.date || d.id,
+          savedAt: v.savedAt || 0,
+          txCount: (v.data && Array.isArray(v.data.transactions)) ? v.data.transactions.length : 0,
+          walletCount: (v.data && Array.isArray(v.data.wallets)) ? v.data.wallets.length : 0
+        };
+      });
+    } catch (_) {
+      return [];
+    }
+  }
+
+  async function restoreDailyBackup(dateKey) {
+    if (!currentUser || accessStatus !== 'approved' || !fbDb || !dateKey) return null;
+    try {
+      const doc = await fbDb.collection('users').doc(currentUser.uid).collection('daily_backups').doc(dateKey).get();
+      if (!doc.exists) return null;
+      const v = doc.data() || {};
+      return v.data || null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   async function signOut() {
+    const prevEmail = currentUser && currentUser.email ? currentUser.email.toLowerCase() : '';
     try {
       if (fbAuth) await fbAuth.signOut();
     } catch (_) {}
     currentUser = null;
     accessStatus = 'guest';
-    try { localStorage.removeItem('uwang_google_connected'); } catch (_) {}
+    try {
+      localStorage.removeItem('uwang_google_connected');
+      if (prevEmail) localStorage.removeItem(`uwang_access_cache_${prevEmail}`);
+    } catch (_) {}
     onStatusChange('disconnected', 'Keluar dari akun Google');
   }
 
@@ -266,6 +335,7 @@
       }
       const payload = JSON.parse(JSON.stringify(state));
       await docRef.set(payload, { merge: true });
+      await saveDailySnapshot(payload);
       onStatusChange('connected', 'Cloud Terhubung');
       return 'pushed';
     } catch (_) {
@@ -300,6 +370,8 @@
     signOut,
     verifyEmailForPinReset,
     syncWithDrive,
+    listDailyBackups,
+    restoreDailyBackup,
     scheduleBackgroundSync
   };
 })();

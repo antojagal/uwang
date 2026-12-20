@@ -6,7 +6,9 @@
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `uwang-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    const _now = new Date();
+    const _localDate = `${_now.getFullYear()}-${String(_now.getMonth() + 1).padStart(2, '0')}-${String(_now.getDate()).padStart(2, '0')}`;
+    a.download = `uwang-backup-${_localDate}.json`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -260,7 +262,7 @@
 
     ctx.fillStyle = '#5C5952';
     ctx.font = '18px sans-serif';
-    ctx.fillText(`Uwang ${window.Uwang.APP_VERSION || 'v1.1.0'} • © 2026 Uwang Harianku`, 110, H - 52);
+    ctx.fillText(`Uwang ${window.Uwang.APP_VERSION || 'v1.1.0'} • © ${new Date().getFullYear()} Uwang Harianku`, 110, H - 52);
 
     const link = document.createElement('a');
     link.download = `uwang-struk-${yearMonth}.png`;

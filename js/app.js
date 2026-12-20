@@ -4,7 +4,14 @@
   const MONTHS_ID = ['JAN', 'FEB', 'MAR', 'APR', 'MEI', 'JUN', 'JUL', 'AGU', 'SEP', 'OKT', 'NOV', 'DES'];
   let state = null;
   let currentTab = 'beranda';
-  let currentYearMonth = new Date().toISOString().slice(0, 7);
+  function getLocalYearMonth(d = new Date()) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  }
+  function getLocalDateStr(d = new Date()) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+  let currentYearMonth = getLocalYearMonth();
+  let dailyBackupsCache = [];
   let txFilter = 'all';
   let txSearch = '';
   let noteFilter = 'all';
@@ -18,7 +25,7 @@
   let authCheckTimedOut = false;
   let previewUnlocked = false;
   let adminRequestsCache = [];
-  let APP_VERSION = 'v1.1.16';
+  let APP_VERSION = 'v1.1.20';
   window.Uwang = window.Uwang || {};
   window.Uwang.APP_VERSION = APP_VERSION;
   let deferredInstallPrompt = null;
@@ -32,6 +39,29 @@
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+
+  function openConfirmModal(title, message, confirmLabel, onConfirm) {
+    const modal = $('#modalBackdrop');
+    const body = $('#modalBody');
+    if (!modal || !body) { onConfirm(); return; }
+    body.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <h3 class="font-hand" style="margin:0; font-size:1.4rem;">${esc(title)}</h3>
+        <button type="button" id="btnCloseModal" class="sketch-btn" style="min-height:34px; padding:4px 10px;">✕</button>
+      </div>
+      <p style="font-size:0.9rem; margin:0 0 14px; line-height:1.45;">${esc(message)}</p>
+      <div style="display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;">
+        <button type="button" id="btnConfirmCancel" class="sketch-btn">Batal</button>
+        <button type="button" id="btnConfirmOk" class="sketch-btn sketch-btn-danger">${esc(confirmLabel || 'Ya, Lanjutkan')}</button>
+      </div>
+    `;
+    $('#btnConfirmCancel').onclick = () => modal.classList.remove('active', 'open');
+    $('#btnConfirmOk').onclick = async () => {
+      modal.classList.remove('active', 'open');
+      await onConfirm();
+    };
+    modal.classList.add('active');
+  }
 
   function showToast(msg, shake = false) {
     const old = $('.uwang-toast');
@@ -132,9 +162,15 @@
         updateAuthOverlay();
         showToast('Buku catatan Uwang terbuka!');
       } else {
+        const dotsWrap = $('#pinDots');
+        if (dotsWrap) {
+          dotsWrap.classList.remove('pin-dots-shake');
+          void dotsWrap.offsetWidth;
+          dotsWrap.classList.add('pin-dots-shake');
+        }
         showToast('PIN salah! Coba lagi atau gunakan Reset PIN.', true);
         pinBuffer = '';
-        setTimeout(renderPinDots, 250);
+        setTimeout(renderPinDots, 260);
       }
     }
   }
@@ -524,7 +560,7 @@
               <button id="btnQuickPayday" class="sketch-btn" style="padding:2px 8px; min-height:28px; font-size:0.85rem;">tgl ${state.profile.paydayEndOfMonth ? 'Akhir' : state.profile.paydayDay}</button>
             </div>
             <div class="sketch-progress-track" style="margin-top:8px; height:14px;">
-              <div class="sketch-progress-fill status-safe" style="width:${Math.min(100, Math.round(((30 - Math.min(30, payday.daysLeft)) / 30) * 100))}%;"></div>
+              <div class="sketch-progress-fill status-safe" style="width:${Math.min(100, Math.max(0, Math.round(((() => { const _n = new Date(); const _dim = new Date(_n.getFullYear(), _n.getMonth() + 1, 0).getDate(); return ((_dim - Math.min(_dim, payday.daysLeft)) / _dim) * 100; })()))))}%;"></div>
             </div>
 
             <hr class="dashed-divider"/>
@@ -651,9 +687,9 @@
                       <stop offset="100%" stop-color="#2A9D8F" stop-opacity="0.02"/>
                     </linearGradient>
                   </defs>
-                  <text x="${padL - 6}" y="${padT + 4}" text-anchor="end" font-size="9.5" font-weight="700" fill="var(--ink-muted)">${fin.formatCompact(maxV)}</text>
-                  <text x="${padL - 6}" y="${padT + plotH / 2 + 4}" text-anchor="end" font-size="9.5" font-weight="700" fill="var(--ink-muted)">${fin.formatCompact(maxV / 2)}</text>
-                  <text x="${padL - 6}" y="${padT + plotH + 4}" text-anchor="end" font-size="9.5" font-weight="700" fill="var(--ink-muted)">${fin.formatCompact(0)}</text>
+                  <text x="${padL - 6}" y="${padT + 4}" text-anchor="end" font-size="9.5" font-weight="700" fill="var(--ink-muted)">${priv ? '•••' : fin.formatCompact(maxV)}</text>
+                  <text x="${padL - 6}" y="${padT + plotH / 2 + 4}" text-anchor="end" font-size="9.5" font-weight="700" fill="var(--ink-muted)">${priv ? '•••' : fin.formatCompact(maxV / 2)}</text>
+                  <text x="${padL - 6}" y="${padT + plotH + 4}" text-anchor="end" font-size="9.5" font-weight="700" fill="var(--ink-muted)">${priv ? '•••' : fin.formatCompact(0)}</text>
                   <line x1="${padL}" y1="${padT}" x2="${W - padR}" y2="${padT}" stroke="var(--line-color)" stroke-dasharray="4 4"/>
                   <line x1="${padL}" y1="${padT + plotH / 2}" x2="${W - padR}" y2="${padT + plotH / 2}" stroke="var(--line-color)" stroke-dasharray="4 4"/>
                   <line x1="${padL}" y1="${padT + plotH}" x2="${W - padR}" y2="${padT + plotH}" stroke="var(--ink)" stroke-width="2"/>
@@ -771,23 +807,33 @@
           </div>
 
           <div class="sketch-card anim-stagger-pop" style="padding:18px;">
-            <h3 class="font-hand" style="margin:0 0 12px; font-size:1.3rem;">Batas Anggaran Kategori (${currentYearMonth})</h3>
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+              <h3 class="font-hand" style="margin:0; font-size:1.3rem;">Batas Anggaran Kategori (${currentYearMonth})</h3>
+              <button id="btnAddBudgetCat" class="sketch-btn sketch-btn-primary" style="min-height:34px; padding:4px 11px; font-size:0.84rem;">${ic('plus', 15)} Tambah Kategori</button>
+            </div>
             ${expenseCats.map((cat) => {
               const spent = summary.byCategory[cat.id] || 0;
               const st = fin.getBudgetStatus(spent, cat.limit);
               return `
                 <div style="margin-bottom:18px; padding-bottom:12px; border-bottom:1.5px dashed var(--line-color);">
                   <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:6px;">
-                    <span><strong>${esc(cat.name)}</strong> <span style="font-size:0.82rem; padding:2px 8px; border:1.5px solid var(--ink); border-radius:99px;">${st.label} (${st.pct}%)</span></span>
-                    ${st.pct >= 100 ? `<span class="badge-max-anime">MAX!</span>` : ''}
-                    <span class="font-hand" style="font-size:1.05rem;">${fin.formatRupiah(spent, priv)} / <strong>${fin.formatRupiah(cat.limit, priv)}</strong></span>
+                    <span style="display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                      <strong>${esc(cat.name)}</strong>
+                      <span style="font-size:0.78rem; padding:2px 7px; border:1.5px solid var(--ink); border-radius:99px;">${st.label} (${st.pct}%)</span>
+                      ${st.pct >= 100 ? `<span class="badge-max-anime">MAX!</span>` : ''}
+                    </span>
+                    <span style="display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                      <span class="font-hand" style="font-size:1.02rem;">${fin.formatRupiah(spent, priv)} / <strong>${fin.formatRupiah(cat.limit, priv)}</strong></span>
+                      <button type="button" class="sketch-btn edit-cat-btn" data-cid="${cat.id}" style="min-height:28px; padding:2px 7px;" title="Edit Kategori">${ic('edit', 13)}</button>
+                      ${expenseCats.length > 1 ? `<button type="button" class="sketch-btn sketch-btn-danger del-cat-btn" data-cid="${cat.id}" style="min-height:28px; padding:2px 7px;" title="Hapus Kategori">${ic('trash', 13)}</button>` : ''}
+                    </span>
                   </div>
                   <div class="sketch-progress-track" style="margin-bottom:8px;">
                     <div class="sketch-progress-fill ${st.cls}" style="width:${Math.min(100, st.pct)}%;"></div>
                   </div>
                   <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                     <span style="font-size:0.8rem; color:var(--ink-muted);">Atur Batas:</span>
-                    <input type="range" class="budget-slider" data-cid="${cat.id}" min="100000" max="5000000" step="100000" value="${cat.limit || 500000}" style="flex:1; min-width:130px; accent-color:var(--krabs-red);"/>
+                    <input type="range" class="budget-slider" data-cid="${cat.id}" min="${(state.profile.currency || 'IDR') === 'IDR' ? 100000 : 10}" max="${(state.profile.currency || 'IDR') === 'IDR' ? Math.max(5000000, cat.limit || 0) : Math.max(2000, cat.limit || 0)}" step="${(state.profile.currency || 'IDR') === 'IDR' ? 100000 : 10}" value="${cat.limit || 0}" style="flex:1; min-width:130px; accent-color:var(--krabs-red);"/>
                     <input type="number" class="sketch-input budget-num-input" data-cid="${cat.id}" min="0" value="${cat.limit || 0}" style="max-width:125px; min-height:34px; padding:4px 8px; font-size:0.86rem;" title="Ketik nominal batas langsung"/>
                   </div>
                 </div>
@@ -815,7 +861,8 @@
                     </div>
                     <div style="display:flex; gap:8px;">
                       <button class="sketch-btn sketch-btn-safe add-saving-goal-btn" data-gid="${g.id}" style="min-height:34px; padding:4px 10px; font-size:0.85rem;">${ic('plus', 15)} Nabung</button>
-                      <button class="sketch-btn sketch-btn-danger del-goal-btn" data-gid="${g.id}" style="min-height:34px; padding:4px 9px;">${ic('trash', 15)}</button>
+                      <button class="sketch-btn edit-goal-btn" data-gid="${g.id}" style="min-height:34px; padding:4px 9px;" title="Edit">${ic('edit', 15)}</button>
+                      <button class="sketch-btn sketch-btn-danger del-goal-btn" data-gid="${g.id}" style="min-height:34px; padding:4px 9px;" title="Hapus">${ic('trash', 15)}</button>
                     </div>
                   </div>
                 `;
@@ -828,7 +875,13 @@
       const [yr, mo] = currentYearMonth.split('-').map(Number);
       const filtered = summary.list.filter((tx) => {
         if (txFilter !== 'all' && tx.type !== txFilter) return false;
-        if (txSearch && !(tx.note || '').toLowerCase().includes(txSearch.toLowerCase())) return false;
+        if (txSearch) {
+          const q = txSearch.toLowerCase();
+          const wObj = state.wallets.find((x) => x.id === tx.walletId);
+          const cObj = state.categories.find((x) => x.id === tx.categoryId);
+          const hay = `${tx.note || ''} ${wObj ? wObj.name : ''} ${cObj ? cObj.name : ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
         return true;
       });
 
@@ -867,7 +920,11 @@
         <div class="dashboard-grid">
           <div class="sketch-card anim-stagger-pop" style="padding:18px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
             <div>
-              <h2 class="font-hand" style="margin:0; font-size:1.5rem;">Laporan Bulanan (${currentYearMonth})</h2>
+              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <button id="btnPrevMonth" class="month-nav-btn" aria-label="Bulan Sebelumnya">‹</button>
+                <h2 class="font-hand" style="margin:0; font-size:1.5rem;">Laporan Bulanan (${currentYearMonth})</h2>
+                <button id="btnNextMonth" class="month-nav-btn" aria-label="Bulan Berikutnya">›</button>
+              </div>
               <p style="margin:4px 0 0; font-size:0.9rem; color:var(--ink-muted);">Unduh laporan PDF A4 satu halaman atau struk HD PNG.</p>
             </div>
             <div class="no-print" style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -1049,9 +1106,15 @@
                       <div style="font-size:0.9rem; line-height:1.5; white-space:pre-wrap; word-break:break-word;">${esc(n.body || '')}</div>
                     `}
 
-                    <div style="margin-top:auto; padding-top:8px; border-top:1.5px dashed var(--line-color); display:flex; justify-content:flex-end;">
-                      <button class="sketch-btn note-to-tx-btn" data-noteid="${esc(n.id)}" style="min-height:32px; padding:4px 10px; font-size:0.8rem;">${ic('plus', 14)} Jadikan Transaksi</button>
-                    </div>
+                    ${(() => {
+                      const nTotal = extractNoteAmount(n);
+                      return `
+                        <div style="margin-top:auto; padding-top:8px; border-top:1.5px dashed var(--line-color); display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+                          ${nTotal > 0 ? `<span class="badge-pill" style="background:var(--stabilo); color:#1E1E24; font-size:0.78rem; padding:3px 9px;">Total: <strong>${fin.formatRupiah(nTotal, priv)}</strong></span>` : `<span></span>`}
+                          <button class="sketch-btn note-to-tx-btn" data-noteid="${esc(n.id)}" style="min-height:32px; padding:4px 10px; font-size:0.8rem;">${ic('plus', 14)} Jadikan Transaksi</button>
+                        </div>
+                      `;
+                    })()}
                   </div>
                 `;
               }).join('')}
@@ -1226,6 +1289,28 @@
               </div>
             </div>
 
+            ${driveConn ? `
+              <div class="sketch-card" style="padding:12px; background:var(--paper-elevated);">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+                  <div>
+                    <strong>Backup Harian Otomatis (30 Hari Terakhir)</strong>
+                    <div style="font-size:0.8rem; color:var(--ink-muted);">Tersimpan otomatis 1× per hari di Cloud agar aman jika salah hapus.</div>
+                  </div>
+                  <button id="btnLoadDailyBackups" class="sketch-btn" style="min-height:32px; padding:4px 10px; font-size:0.82rem;">Muat Riwayat</button>
+                </div>
+                <div id="dailyBackupsList" style="display:grid; gap:6px;">
+                  ${dailyBackupsCache.length === 0
+                    ? '<div style="font-size:0.82rem; color:var(--ink-muted);">Klik "Muat Riwayat" untuk melihat cadangan harian.</div>'
+                    : dailyBackupsCache.map((bk) => `
+                      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; padding:6px 10px; border:1.5px dashed var(--line-color); border-radius:8px;">
+                        <div style="font-size:0.84rem;"><strong>${esc(bk.date)}</strong> &bull; ${bk.txCount} transaksi, ${bk.walletCount} dompet</div>
+                        <button class="sketch-btn restore-daily-btn" data-bdate="${esc(bk.date)}" style="min-height:28px; padding:3px 9px; font-size:0.78rem;">Pulihkan</button>
+                      </div>
+                    `).join('')}
+                </div>
+              </div>
+            ` : ''}
+
             <div style="display:flex; gap:10px; flex-wrap:wrap;">
               <button id="btnExportJSONSettings" class="sketch-btn">${ic('download', 17)} Export JSON</button>
               <label class="sketch-btn" style="cursor:pointer;">
@@ -1236,7 +1321,7 @@
             </div>
 
             <div style="text-align:center; font-size:0.84rem; color:var(--ink-muted); padding-top:4px;">
-              <strong>Uwang ${APP_VERSION}</strong> &bull; &copy; 2026 Uwang Harianku
+              <strong>Uwang ${APP_VERSION}</strong> &bull; &copy; ${new Date().getFullYear()} Uwang Harianku
             </div>
           </div>
         </div>
@@ -1254,7 +1339,7 @@
     const toW = state.wallets.find((x) => x.id === tx.toWalletId);
     const cat = state.categories.find((x) => x.id === tx.categoryId);
 
-    let title = tx.note || (cat ? cat.name : 'Transaksi');
+    let title = esc(tx.note || (cat ? cat.name : 'Transaksi'));
     let sub = `${tx.date} • ${w ? esc(w.name) : ''}`;
     let amtTxt = fin.formatRupiah(tx.amount, priv);
     let amtColor = 'var(--ink)';
@@ -1267,7 +1352,7 @@
       amtTxt = `-${amtTxt}`;
       amtColor = 'var(--krabs-red)';
     } else if (tx.type === 'transfer') {
-      title = tx.note || 'Pindah Akun';
+      title = esc(tx.note || 'Pindah Akun');
       sub = `${tx.date} • ${w ? esc(w.name) : '?'} → ${toW ? esc(toW.name) : '?'}`;
       amtColor = '#3A86FF';
     } else if (tx.type === 'saving') {
@@ -1336,14 +1421,33 @@
     return { amount, date, note: note ? `Struk: ${note}` : 'Belanja Struk' };
   }
 
-  function extractNoteAmount(note) {
-    if (!note) return 0;
-    const text = `${note.title || ''} ${note.body || ''} ${(note.items || []).map((i) => i.text).join(' ')}`;
-    const mRb = text.match(/(\d+(?:[.,]\d+)?)\s*(?:rb|ribu|k)\b/i);
+  function extractAmountFromLine(line) {
+    const s = String(line || '');
+    const mJt = s.match(/(\d+(?:[.,]\d+)?)\s*(?:jt|juta)\b/i);
+    if (mJt) return Math.round(Number(mJt[1].replace(',', '.')) * 1000000) || 0;
+    const mRb = s.match(/(\d+(?:[.,]\d+)?)\s*(?:rb|ribu|k)\b/i);
     if (mRb) return Math.round(Number(mRb[1].replace(',', '.')) * 1000) || 0;
-    const mNum = text.match(/(?:rp\.?\s*)?(\d{1,3}(?:[.,]\d{3})+|\d{4,})/i);
+    const mNum = s.match(/(?:rp\.?\s*)?(\d{1,3}(?:[.,]\d{3})+|\d{4,})/i);
     if (mNum) return Number(mNum[1].replace(/[^0-9]/g, '')) || 0;
     return 0;
+  }
+  function extractTotalAmountsFromText(rawText) {
+    const chunks = String(rawText || '').split(/[\n,;]+/).map((c) => c.trim()).filter(Boolean);
+    let total = 0;
+    for (const chunk of chunks) {
+      total += extractAmountFromLine(chunk);
+    }
+    return total;
+  }
+  function extractNoteAmount(note) {
+    if (!note) return 0;
+    if (note.type === 'checklist' && Array.isArray(note.items)) {
+      const sum = note.items.reduce((acc, it) => acc + extractTotalAmountsFromText(it.text), 0);
+      if (sum > 0) return sum;
+    }
+    const bodySum = extractTotalAmountsFromText(note.body || '');
+    if (bodySum > 0) return bodySum;
+    return extractTotalAmountsFromText(note.title || '');
   }
 
   function openNoteModal(editNote = null) {
@@ -1401,6 +1505,22 @@
               <input type="checkbox" id="chkNotePinned" ${pinnedVal ? 'checked' : ''} style="width:16px; height:16px; accent-color:var(--ink);"/> Sematkan
             </label>
           </div>
+          <div style="background:var(--paper-elevated); border:2px solid var(--ink); border-radius:12px; padding:9px 11px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+              <span style="font-size:0.84rem; font-weight:700;">Total Terhitung: <strong id="noteLiveTotal" class="stabilo-mark">${window.Uwang.Finance.formatRupiah(extractNoteAmount({ type: noteType, title: titleVal, body: bodyVal, items }), false)}</strong></span>
+              <button type="button" id="btnToggleNoteCalc" class="sketch-btn" style="min-height:30px; padding:3px 9px; font-size:0.78rem;">Kalkulator</button>
+            </div>
+            <div id="noteMiniCalcBox" style="display:none; margin-top:8px; padding-top:8px; border-top:1.5px dashed var(--line-color);">
+              <div style="display:flex; gap:6px; margin-bottom:6px;">
+                <input id="inpNoteCalcExpr" type="text" class="sketch-input" style="min-height:34px; padding:5px 9px; font-size:0.86rem;" placeholder="cth: 10000+5000*2"/>
+                <button type="button" id="btnNoteCalcEval" class="sketch-btn sketch-btn-primary" style="min-height:34px; padding:4px 11px; font-size:0.88rem;">=</button>
+              </div>
+              <div style="display:flex; gap:5px; flex-wrap:wrap; align-items:center;">
+                ${['+', '-', '*', '/'].map((op) => `<button type="button" class="sketch-btn note-calc-op" data-op="${op}" style="min-height:28px; min-width:34px; padding:2px 8px; font-weight:900;">${op === '*' ? '×' : op === '/' ? '÷' : op}</button>`).join('')}
+                <button type="button" id="btnNoteCalcInsert" class="sketch-btn" style="margin-left:auto; min-height:28px; padding:3px 9px; font-size:0.78rem;">Sisipkan Hasil</button>
+              </div>
+            </div>
+          </div>
           <button type="submit" id="btnSaveNote" class="sketch-btn sketch-btn-primary" style="width:100%;">Simpan Catatan</button>
         </form>
       `;
@@ -1452,6 +1572,52 @@
           draw();
         };
       });
+      const updateNoteLiveTotal = () => {
+        syncDraftFields();
+        const t = extractNoteAmount({ type: noteType, title: titleVal, body: bodyVal, items });
+        const el = $('#noteLiveTotal');
+        if (el) el.textContent = window.Uwang.Finance.formatRupiah(t, false);
+      };
+      if ($('#inpNoteTitle')) $('#inpNoteTitle').oninput = updateNoteLiveTotal;
+      if ($('#inpNoteBody')) $('#inpNoteBody').oninput = updateNoteLiveTotal;
+      $$('.note-modal-item').forEach((inp) => { inp.oninput = updateNoteLiveTotal; });
+      if ($('#btnToggleNoteCalc')) {
+        $('#btnToggleNoteCalc').onclick = () => {
+          const box = $('#noteMiniCalcBox');
+          if (box) box.style.display = box.style.display === 'none' ? 'block' : 'none';
+        };
+      }
+      $$('.note-calc-op').forEach((b) => {
+        b.onclick = () => {
+          const inp = $('#inpNoteCalcExpr');
+          if (inp) { inp.value = (inp.value || '') + b.getAttribute('data-op'); inp.focus(); }
+        };
+      });
+      if ($('#btnNoteCalcEval')) {
+        $('#btnNoteCalcEval').onclick = () => {
+          const inp = $('#inpNoteCalcExpr');
+          if (!inp) return;
+          const res = window.Uwang.Finance.evalMiniCalc(inp.value);
+          inp.value = String(res);
+          showToast(`Hasil: ${window.Uwang.Finance.formatRupiah(res, false)}`);
+        };
+      }
+      if ($('#btnNoteCalcInsert')) {
+        $('#btnNoteCalcInsert').onclick = () => {
+          const inp = $('#inpNoteCalcExpr');
+          const res = window.Uwang.Finance.evalMiniCalc(inp ? inp.value : '');
+          if (res <= 0) { showToast('Masukkan perhitungan dulu!', true); return; }
+          syncDraftFields();
+          const formatted = window.Uwang.Finance.formatRupiah(res, false);
+          if (noteType === 'checklist') {
+            items.push({ id: `ni_${Date.now()}`, text: `Hitung ${formatted}`, done: false });
+          } else {
+            bodyVal = bodyVal ? `${bodyVal}\nTotal hitung: ${formatted}` : `Total hitung: ${formatted}`;
+          }
+          draw();
+        };
+      }
+
       $('#noteForm').onsubmit = (e) => {
         e.preventDefault();
         syncDraftFields();
@@ -1516,8 +1682,8 @@
       const initWallet = isEdit ? editTx.walletId : (state.wallets[0] ? state.wallets[0].id : '');
       const initToWallet = isEdit && editTx.toWalletId ? editTx.toWalletId : (state.wallets[1] ? state.wallets[1].id : '');
       const initCat = isEdit ? editTx.categoryId : (catList[0] ? catList[0].id : '');
-      const initGoal = isEdit ? editTx.goalId : '';
-      const initDate = isEdit ? editTx.date : new Date().toISOString().slice(0, 10);
+      const initGoal = isEdit ? editTx.goalId : (prefill && prefill.goalId ? prefill.goalId : '');
+      const initDate = isEdit ? editTx.date : getLocalDateStr();
       const initNote = isEdit ? (editTx.note || '') : (prefill && prefill.note ? prefill.note : '');
 
       body.innerHTML = `
@@ -1975,7 +2141,7 @@
       try {
         const remHour = state.profile.reminderHour !== undefined ? Number(state.profile.reminderHour) : 20;
         const nowD = new Date();
-        const todayStr = nowD.toISOString().slice(0, 10);
+        const todayStr = getLocalDateStr(nowD);
         const lastPushDate = localStorage.getItem('uwang_last_sys_notif_date') || '';
         if (remHour >= 0 && nowD.getHours() >= remHour && lastPushDate !== todayStr && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
           localStorage.setItem('uwang_last_sys_notif_date', todayStr);
@@ -2083,7 +2249,7 @@
       </div>
       <form id="walletForm" style="display:grid; gap:10px;">
         <input id="inpWName" class="sketch-input" placeholder="Nama Dompet (mis. Dana, OVO)" value="${existing ? esc(existing.name) : ''}" required/>
-        <input id="inpWBal" type="number" class="sketch-input" placeholder="Saldo Awal" value="${existing ? existing.balance : 0}" required/>
+        <input id="inpWBal" type="number" step="any" class="sketch-input" placeholder="Saldo Awal" value="${existing ? existing.balance : 0}" required/>
         <button type="submit" class="sketch-btn sketch-btn-primary">Simpan Dompet</button>
       </form>
     `;
@@ -2093,6 +2259,15 @@
       e.preventDefault();
       const name = $('#inpWName').value.trim();
       const balance = Number($('#inpWBal').value) || 0;
+      if (!name) {
+        showToast('Nama dompet tidak boleh kosong!', true);
+        return;
+      }
+      const dup = state.wallets.find((w) => w.name.toLowerCase() === name.toLowerCase() && (!existing || w.id !== existing.id));
+      if (dup) {
+        showToast(`Dompet "${name}" sudah ada!`, true);
+        return;
+      }
       if (existing) {
         existing.name = name;
         existing.balance = balance;
@@ -2106,34 +2281,81 @@
     };
   }
 
-  function openGoalModal() {
+  function openBudgetCatModal(editId = null) {
+    const existing = editId ? state.categories.find((c) => c.id === editId) : null;
+    const cur = window.Uwang.Finance.getCurrencyInfo(state);
     const modal = $('#modalBackdrop');
     const body = $('#modalBody');
     body.innerHTML = `
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-        <h3 class="font-hand" style="margin:0; font-size:1.4rem;">Celengan Impian Baru</h3>
+        <h3 class="font-hand" style="margin:0; font-size:1.4rem;">${existing ? 'Edit Kategori Anggaran' : 'Tambah Kategori Anggaran'}</h3>
+        <button type="button" id="btnCloseModal" class="sketch-btn" style="min-height:34px; padding:4px 10px;">✕</button>
+      </div>
+      <form id="budgetCatForm" style="display:grid; gap:10px;">
+        <div>
+          <label style="font-size:0.84rem; font-weight:700;">Nama Kategori</label>
+          <input id="inpBCatName" class="sketch-input" placeholder="mis. Kopi, Parkir, Belanja" value="${existing ? esc(existing.name) : ''}" required/>
+        </div>
+        <div>
+          <label style="font-size:0.84rem; font-weight:700;">Batas Anggaran Bulanan (${esc(cur.symbol)})</label>
+          <input id="inpBCatLimit" type="number" step="any" min="0" class="sketch-input" placeholder="0" value="${existing ? (existing.limit || 0) : 500000}" required/>
+        </div>
+        <button type="submit" class="sketch-btn sketch-btn-primary">${existing ? 'Simpan Perubahan' : 'Tambah Kategori'}</button>
+      </form>
+    `;
+    modal.classList.add('active');
+    $('#budgetCatForm').onsubmit = (e) => {
+      e.preventDefault();
+      const name = $('#inpBCatName').value.trim();
+      if (!name) { showToast('Nama kategori tidak boleh kosong!', true); return; }
+      const limit = Math.max(0, Number($('#inpBCatLimit').value) || 0);
+      if (existing) {
+        existing.name = name;
+        existing.limit = limit;
+        showToast(`Kategori "${name}" diperbarui!`);
+      } else {
+        state.categories.push({ id: `c_${Date.now()}`, name, type: 'expense', icon: '', limit });
+        showToast(`Kategori "${name}" ditambahkan!`);
+      }
+      persistState();
+      modal.classList.remove('active', 'open');
+      renderView();
+    };
+  }
+
+  function openGoalModal(editId = null) {
+    const existing = editId ? state.goals.find((g) => g.id === editId) : null;
+    const cur = window.Uwang.Finance.getCurrencyInfo(state);
+    const modal = $('#modalBackdrop');
+    const body = $('#modalBody');
+    body.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <h3 class="font-hand" style="margin:0; font-size:1.4rem;">${existing ? 'Edit Celengan Impian' : 'Celengan Impian Baru'}</h3>
         <button id="btnCloseModal" class="sketch-btn" style="min-height:34px; padding:4px 10px;">✕</button>
       </div>
       <form id="goalForm" style="display:grid; gap:10px;">
-        <input id="inpGName" class="sketch-input" placeholder="Nama Impian (mis. Liburan Bali)" required/>
-        <input id="inpGTarget" type="number" class="sketch-input" placeholder="Target Nominal (Rp)" required/>
-        <button type="submit" class="sketch-btn sketch-btn-primary">Buat Celengan</button>
+        <input id="inpGName" class="sketch-input" placeholder="Nama Impian (mis. Liburan Bali)" value="${existing ? esc(existing.name) : ''}" required/>
+        <input id="inpGTarget" type="number" step="any" min="1" class="sketch-input" placeholder="Target Nominal (${esc(cur.symbol)})" value="${existing ? existing.target : ''}" required/>
+        <button type="submit" class="sketch-btn sketch-btn-primary">${existing ? 'Simpan Perubahan' : 'Buat Celengan'}</button>
       </form>
     `;
     modal.classList.add('active');
 
     $('#goalForm').onsubmit = (e) => {
       e.preventDefault();
-      state.goals.push({
-        id: `g_${Date.now()}`,
-        name: $('#inpGName').value.trim(),
-        icon: '',
-        target: Math.max(1000, Number($('#inpGTarget').value) || 1000000),
-        saved: 0
-      });
+      const name = $('#inpGName').value.trim();
+      if (!name) { showToast('Nama impian tidak boleh kosong!', true); return; }
+      const target = Math.max(1, Number($('#inpGTarget').value) || 0);
+      if (existing) {
+        existing.name = name;
+        existing.target = target;
+        showToast('Celengan impian diperbarui!');
+      } else {
+        state.goals.push({ id: `g_${Date.now()}`, name, icon: '', target, saved: 0 });
+        showToast('Celengan impian dibuat!');
+      }
       persistState();
       modal.classList.remove('active', 'open');
-      showToast('Celengan impian dibuat!');
       renderView();
     };
   }
@@ -2171,12 +2393,24 @@
           amount: fav.amount,
           categoryId: fav.categoryId,
           walletId: fav.walletId,
-          note: `${esc(fav.label)} (Quick-Tap)`
+          date: getLocalDateStr(),
+          note: `${fav.label} (Quick-Tap)`
         });
         triggerPrimarySlashFX(btn, 'ズバッ! Mantap!');
         triggerCoinBurst(false);
         persistState();
-        showToast(`${esc(fav.label)} tercatat!`);
+        let qtMsg = `${fav.label} tercatat!`;
+        let qtErr = false;
+        if (fav.type === 'expense') {
+          const catObj = state.categories.find((c) => c.id === fav.categoryId);
+          if (catObj && catObj.limit > 0) {
+            const sumNow = window.Uwang.Finance.getMonthlySummary(state, currentYearMonth);
+            const stNow = window.Uwang.Finance.getBudgetStatus(sumNow.byCategory[catObj.id] || 0, catObj.limit);
+            if (stNow.pct >= 100) { qtMsg = `AWAS! Budget ${catObj.name} jebol (${stNow.pct}%)!`; qtErr = true; }
+            else if (stNow.pct >= 80) { qtMsg = `Waspada! Budget ${catObj.name} sudah ${stNow.pct}%!`; }
+          }
+        }
+        showToast(qtMsg, qtErr);
         renderView();
       };
     });
@@ -2197,10 +2431,21 @@
     $$('.del-wallet-btn').forEach((b) => {
       b.onclick = () => {
         const wid = b.getAttribute('data-wid');
-        state.wallets = state.wallets.filter((w) => w.id !== wid);
-        persistState();
-        showToast('Dompet dihapus.');
-        renderView();
+        const target = state.wallets.find((w) => w.id === wid);
+        if (!target) return;
+        const usedTx = state.transactions.filter((t) => t.walletId === wid || t.toWalletId === wid).length;
+        const warnExtra = usedTx > 0 ? ` Dompet ini dipakai di ${usedTx} transaksi riwayat.` : '';
+        openConfirmModal(
+          `Hapus Dompet "${target.name}"?`,
+          `Saldo saat ini: ${window.Uwang.Finance.formatRupiah(target.balance, false)}.${warnExtra} Lanjutkan hapus?`,
+          'Ya, Hapus',
+          () => {
+            state.wallets = state.wallets.filter((w) => w.id !== wid);
+            persistState();
+            showToast('Dompet dihapus.');
+            renderView();
+          }
+        );
       };
     });
 
@@ -2208,7 +2453,11 @@
       sl.oninput = () => {
         const cid = sl.getAttribute('data-cid');
         const cat = state.categories.find((c) => c.id === cid);
-        if (cat) cat.limit = Number(sl.value);
+        if (cat) {
+          cat.limit = Number(sl.value);
+          const pair = document.querySelector(`.budget-num-input[data-cid="${cid}"]`);
+          if (pair) pair.value = String(cat.limit);
+        }
       };
       sl.onchange = () => { persistState(); renderView(); };
     });
@@ -2225,14 +2474,42 @@
       };
     });
 
+    if ($('#btnAddBudgetCat')) $('#btnAddBudgetCat').onclick = () => openBudgetCatModal(null);
+    $$('.edit-cat-btn').forEach((b) => { b.onclick = () => openBudgetCatModal(b.getAttribute('data-cid')); });
+    $$('.del-cat-btn').forEach((b) => {
+      b.onclick = () => {
+        const cid = b.getAttribute('data-cid');
+        const cat = state.categories.find((c) => c.id === cid);
+        if (!cat) return;
+        openConfirmModal(`Hapus Kategori "${cat.name}"?`, 'Kategori ini akan dihapus dari batas anggaran bulanan.', 'Ya, Hapus', () => {
+          state.categories = state.categories.filter((c) => c.id !== cid);
+          persistState();
+          showToast(`Kategori "${cat.name}" dihapus.`);
+          renderView();
+        });
+      };
+    });
     if ($('#btnAddGoal')) $('#btnAddGoal').onclick = () => openGoalModal();
-    $$('.add-saving-goal-btn').forEach((b) => { b.onclick = () => openCatatModal('saving'); });
+    $$('.add-saving-goal-btn').forEach((b) => {
+      b.onclick = () => {
+        const gid = b.getAttribute('data-gid');
+        openCatatModal('saving', null, false, { goalId: gid });
+      };
+    });
+    $$('.edit-goal-btn').forEach((b) => {
+      b.onclick = () => openGoalModal(b.getAttribute('data-gid'));
+    });
     $$('.del-goal-btn').forEach((b) => {
       b.onclick = () => {
         const gid = b.getAttribute('data-gid');
-        state.goals = state.goals.filter((g) => g.id !== gid);
-        persistState();
-        renderView();
+        const g = state.goals.find((x) => x.id === gid);
+        if (!g) return;
+        openConfirmModal(`Hapus Celengan "${g.name}"?`, 'Target celengan ini akan dihapus dari daftar (saldo dompet tidak berubah).', 'Ya, Hapus', () => {
+          state.goals = state.goals.filter((x) => x.id !== gid);
+          persistState();
+          showToast('Celengan dihapus.');
+          renderView();
+        });
       };
     });
 
@@ -2263,19 +2540,28 @@
       b.onclick = () => { txFilter = b.getAttribute('data-filter'); renderView(); };
     });
     if ($('#txSearchInput')) {
-      $('#txSearchInput').oninput = (e) => { txSearch = e.target.value; renderView(); };
+      $('#txSearchInput').oninput = (e) => {
+        txSearch = e.target.value;
+        renderView();
+        const el = $('#txSearchInput');
+        if (el) { el.focus(); el.setSelectionRange(txSearch.length, txSearch.length); }
+      };
     }
     $$('.del-tx-btn').forEach((b) => {
       b.onclick = () => {
         const id = b.getAttribute('data-txid');
-        const row = b.closest('.tx-row');
-        if (row) row.classList.add('tx-deleting');
-        setTimeout(() => {
-          window.Uwang.Finance.deleteTransaction(state, id);
-          persistState();
-          showToast('Transaksi dicoret & dihapus');
-          renderView();
-        }, 320);
+        const tx = state.transactions.find((x) => x.id === id);
+        if (!tx) return;
+        openConfirmModal('Hapus Transaksi?', `Hapus catatan "${tx.note || 'Transaksi'}" sebesar ${window.Uwang.Finance.formatRupiah(tx.amount, false)}? Saldo dompet akan dikembalikan.`, 'Ya, Hapus', () => {
+          const row = document.querySelector(`.tx-row[data-txid="${id}"]`);
+          if (row) row.classList.add('tx-deleting');
+          setTimeout(() => {
+            window.Uwang.Finance.deleteTransaction(state, id);
+            persistState();
+            showToast('Transaksi dicoret & dihapus');
+            renderView();
+          }, 260);
+        });
       };
     });
 
@@ -2291,10 +2577,20 @@
       showToast('Laporan Excel (.xls) diunduh!');
     };
     if ($('#btnExportPNG')) $('#btnExportPNG').onclick = async () => {
-      triggerPrimarySlashFX($('#btnExportPNG'), 'ズバッ! Mantap!');
-      triggerCoinBurst(true);
-      await window.Uwang.Export.exportReceiptPNG(state, currentYearMonth);
-      showToast('Struk Ultra-HD PNG diunduh!');
+      const btn = $('#btnExportPNG');
+      if (btn.disabled) return;
+      const origHtml = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = 'Membuat struk...';
+      try {
+        triggerPrimarySlashFX(btn, 'ズバッ! Mantap!');
+        triggerCoinBurst(true);
+        await window.Uwang.Export.exportReceiptPNG(state, currentYearMonth);
+        showToast('Struk Ultra-HD PNG diunduh!');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
+      }
     };
     if ($('#btnExportJSON')) $('#btnExportJSON').onclick = () => {
       triggerPrimarySlashFX($('#btnExportJSON'), 'ズバッ! Mantap!');
@@ -2404,18 +2700,44 @@
     }
     if ($('#btnDeletePin')) {
       $('#btnDeletePin').onclick = () => {
-        state.profile.pinHash = '';
-        state.profile.pinEnabled = false;
-        state.profile.pinUserSet = false;
-        state.profile.biometricEnabled = false;
-        state.profile.biometricCredId = '';
-        delete state.profile.pinCode;
-        pinUnlockedThisSession = true;
-        persistState();
-        showToast('PIN berhasil dihapus. Kunci layar dinonaktifkan.');
+        openConfirmModal('Hapus PIN Keamanan?', 'PIN 6 digit dan kunci biometrik akan dinonaktifkan dari perangkat ini.', 'Ya, Hapus PIN', () => {
+          state.profile.pinHash = '';
+          state.profile.pinEnabled = false;
+          state.profile.pinUserSet = false;
+          state.profile.biometricEnabled = false;
+          state.profile.biometricCredId = '';
+          delete state.profile.pinCode;
+          pinUnlockedThisSession = true;
+          persistState();
+          showToast('PIN berhasil dihapus. Kunci layar dinonaktifkan.');
+          renderView();
+        });
+      };
+    }
+    if ($('#btnLoadDailyBackups')) {
+      $('#btnLoadDailyBackups').onclick = async () => {
+        const list = await window.Uwang.DriveSync.listDailyBackups();
+        dailyBackupsCache = list || [];
+        showToast(dailyBackupsCache.length ? `${dailyBackupsCache.length} cadangan harian dimuat.` : 'Belum ada cadangan harian tersimpan.');
         renderView();
       };
     }
+    $$('.restore-daily-btn').forEach((b) => {
+      b.onclick = () => {
+        const dKey = b.getAttribute('data-bdate');
+        openConfirmModal(`Pulihkan Backup ${dKey}?`, 'Data saat ini akan diganti dengan kondisi cadangan tanggal tersebut.', 'Ya, Pulihkan', async () => {
+          const restored = await window.Uwang.DriveSync.restoreDailyBackup(dKey);
+          if (restored && window.Uwang.DB.validateImportedState(restored)) {
+            state = restored;
+            persistState();
+            showToast(`Data berhasil dipulihkan ke ${dKey}!`);
+            renderView();
+          } else {
+            showToast('Gagal memulihkan cadangan harian.', true);
+          }
+        });
+      };
+    });
     if ($('#btnResetAllData')) {
       $('#btnResetAllData').onclick = () => {
         const modal = $('#modalBackdrop');
@@ -2504,10 +2826,14 @@
     $$('.note-del-btn').forEach((b) => {
       b.onclick = () => {
         const nid = b.getAttribute('data-noteid');
-        state.notes = (state.notes || []).filter((x) => x.id !== nid);
-        persistState();
-        showToast('Catatan dihapus!');
-        renderView();
+        const note = (state.notes || []).find((x) => x.id === nid);
+        if (!note) return;
+        openConfirmModal(`Hapus Catatan "${note.title || 'Tanpa Judul'}"?`, 'Catatan yang dihapus tidak dapat dikembalikan.', 'Ya, Hapus', () => {
+          state.notes = (state.notes || []).filter((x) => x.id !== nid);
+          persistState();
+          showToast('Catatan dihapus!');
+          renderView();
+        });
       };
     });
     $$('.note-check-toggle').forEach((chk) => {
@@ -2643,7 +2969,7 @@
       } catch (_) {}
     }
     document.querySelectorAll('.app-version-text').forEach((el) => {
-      el.innerHTML = `${APP_VERSION} &bull; &copy; 2026 Uwang Harianku`;
+      el.innerHTML = `${APP_VERSION} &bull; &copy; ${new Date().getFullYear()} Uwang Harianku`;
     });
     state = await window.Uwang.DB.loadState();
     window.Uwang.AppState = state;
@@ -2702,9 +3028,12 @@
         showToast(label, status === 'need_client_id' || status === 'error');
       }
       if (justSignedInViaGoogle && (status === 'connected' || status === 'pulled')) {
-        pinUnlockedThisSession = true;
-        sessionEntered = true;
-        justSignedInViaGoogle = false;
+        const remoteHasPin = Boolean(state && state.profile && state.profile.pinEnabled && state.profile.pinHash);
+        if (!remoteHasPin) {
+          pinUnlockedThisSession = true;
+          sessionEntered = true;
+        }
+        if (status === 'pulled' || status === 'connected') justSignedInViaGoogle = false;
       } else if (status === 'error' || status === 'disconnected' || status === 'offline') {
         justSignedInViaGoogle = false;
       }
@@ -2724,6 +3053,12 @@
     setupPWABanner();
     renderView();
 
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && !$('#pinOverlay').classList.contains('active')) {
+        check24HourReminder();
+      }
+    });
+
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
       navigator.serviceWorker.register('./service-worker.js').catch(() => {});
     }
@@ -2731,6 +3066,22 @@
 
 
   // Global Event Delegation: guarantees every button stays clickable across re-renders
+  document.addEventListener('keydown', (e) => {
+    const pinOverlay = $('#pinOverlay');
+    const pinBox = $('#authPinBox');
+    if (!pinOverlay || !pinBox || !pinOverlay.classList.contains('active') || getComputedStyle(pinBox).display === 'none') return;
+    if (/^[0-9]$/.test(e.key)) {
+      e.preventDefault();
+      handlePinKey(e.key);
+    } else if (e.key === 'Backspace') {
+      e.preventDefault();
+      handlePinKey('back');
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      handlePinKey('clear');
+    }
+  });
+
   document.addEventListener('click', (e) => {
     const t = e.target;
     if (!t || !t.closest) return;
@@ -2829,6 +3180,9 @@
         if (res && res.ok) {
           state.profile.pinEnabled = false;
           state.profile.pinHash = '';
+          state.profile.pinUserSet = false;
+          state.profile.biometricEnabled = false;
+          state.profile.biometricCredId = '';
           delete state.profile.pinCode;
           pinUnlockedThisSession = true;
           sessionEntered = true;
