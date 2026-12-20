@@ -869,3 +869,12 @@ body.dark-notebook .note-card-blue   { background: #1A2F42 !important; color: va
   transform: scale(1.18);
   box-shadow: 0 0 0 2px var(--paper-elevated), 0 0 0 4px var(--ink);
 }
+
+@keyframes pinShake {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-8px); }
+  40%, 80% { transform: translateX(8px); }
+}
+.pin-dots-shake {
+  animation: pinShake 0.32s ease-in-out;
+}
