@@ -878,3 +878,127 @@ body.dark-notebook .note-card-blue   { background: #1A2F42 !important; color: va
 .pin-dots-shake {
   animation: pinShake 0.32s ease-in-out;
 }
+
+/* Custom Sketch Date Picker (Menggantikan Kalender Bawaan Browser) */
+.uwang-dp-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(20, 20, 24, 0.55);
+  backdrop-filter: blur(2px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 99999;
+  padding: 16px;
+}
+.uwang-dp-card {
+  width: 100%;
+  max-width: 320px;
+  background: var(--paper-elevated, var(--paper-bg, #FFFDF7));
+  color: var(--ink, #1E1E24);
+  border: 2.5px solid var(--ink, #1E1E24);
+  border-radius: 18px;
+  box-shadow: 6px 6px 0 var(--ink, #1E1E24);
+  padding: 16px;
+  display: grid;
+  gap: 12px;
+  animation: uwangDpPop 0.16s ease-out;
+}
+@keyframes uwangDpPop {
+  from { transform: scale(0.94); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+.uwang-dp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.uwang-dp-title {
+  font-weight: 900;
+  font-size: 1.15rem;
+  letter-spacing: 0.2px;
+}
+.uwang-dp-nav {
+  display: flex;
+  gap: 6px;
+}
+.uwang-dp-nav-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: 2px solid var(--ink, #1E1E24);
+  background: var(--paper-bg, #FFFDF7);
+  color: var(--ink, #1E1E24);
+  font-weight: 900;
+  font-size: 1rem;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  box-shadow: 2px 2px 0 var(--ink, #1E1E24);
+}
+.uwang-dp-nav-btn:active {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 var(--ink, #1E1E24);
+}
+.uwang-dp-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+  text-align: center;
+}
+.uwang-dp-dow {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--ink-muted, #6C6C78);
+  padding-bottom: 4px;
+}
+.uwang-dp-day {
+  height: 36px;
+  border-radius: 10px;
+  border: 1.5px solid transparent;
+  background: transparent;
+  color: var(--ink, #1E1E24);
+  font-weight: 700;
+  font-size: 0.88rem;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: transform 0.08s ease, background 0.12s ease;
+}
+.uwang-dp-day:hover {
+  background: var(--stabilo-soft, rgba(255, 230, 77, 0.35));
+  border-color: var(--ink, #1E1E24);
+}
+.uwang-dp-day.is-out {
+  opacity: 0.35;
+}
+.uwang-dp-day.is-today {
+  border: 2px dashed var(--ink, #1E1E24);
+}
+.uwang-dp-day.is-selected {
+  background: var(--stabilo, #FFE64D);
+  color: #1E1E24;
+  border: 2px solid var(--ink, #1E1E24);
+  box-shadow: 2px 2px 0 var(--ink, #1E1E24);
+  font-weight: 900;
+}
+.uwang-dp-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1.5px dashed var(--line-color, rgba(30,30,36,0.22));
+}
+.uwang-dp-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  text-align: left;
+  font-weight: 700;
+  background: var(--paper-bg, #FFFDF7);
+  color: var(--ink, #1E1E24);
+}
