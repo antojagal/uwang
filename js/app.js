@@ -25,7 +25,7 @@
   let authCheckTimedOut = false;
   let previewUnlocked = false;
   let adminRequestsCache = [];
-  let APP_VERSION = 'v1.1.28';
+  let APP_VERSION = 'v1.1.29';
   window.Uwang = window.Uwang || {};
   window.Uwang.APP_VERSION = APP_VERSION;
   let deferredInstallPrompt = null;
@@ -167,9 +167,14 @@
     backdrop.innerHTML = `<div class="uwang-dp-card" role="dialog" aria-label="Pilih Tanggal"></div>`;
     const card = backdrop.querySelector('.uwang-dp-card');
 
+    function onDpKey(e) {
+      if (e.key === 'Escape') close();
+    }
     function close() {
+      document.removeEventListener('keydown', onDpKey);
       backdrop.remove();
     }
+    document.addEventListener('keydown', onDpKey);
 
     function toIso(y, m, d) {
       return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
@@ -258,6 +263,12 @@
   }
 
   async function handlePinKey(val) {
+    const lockUntil = Number(localStorage.getItem('uwang_pin_lock_until') || 0);
+    if (lockUntil > Date.now()) {
+      const secLeft = Math.ceil((lockUntil - Date.now()) / 1000);
+      showToast(`Terlalu banyak percobaan salah. Tunggu ${secLeft} detik.`, true);
+      return;
+    }
     if (val === 'clear') pinBuffer = '';
     else if (val === 'back') pinBuffer = pinBuffer.slice(0, -1);
     else if (pinBuffer.length < 6) pinBuffer += val;
@@ -265,6 +276,10 @@
     if (pinBuffer.length === 6) {
       const ok = await window.Uwang.DB.verifyPin(pinBuffer, state.profile);
       if (ok) {
+        try {
+          localStorage.removeItem('uwang_pin_fail_count');
+          localStorage.removeItem('uwang_pin_lock_until');
+        } catch (_) {}
         pinUnlockedThisSession = true;
         sessionEntered = true;
         pinBuffer = '';
@@ -272,13 +287,22 @@
         updateAuthOverlay();
         showToast('Buku catatan Uwang terbuka!');
       } else {
+        let fails = 0;
+        try {
+          fails = Number(localStorage.getItem('uwang_pin_fail_count') || 0) + 1;
+          localStorage.setItem('uwang_pin_fail_count', String(fails));
+          if (fails >= 5) {
+            localStorage.setItem('uwang_pin_lock_until', String(Date.now() + 30000));
+            localStorage.setItem('uwang_pin_fail_count', '0');
+          }
+        } catch (_) {}
         const dotsWrap = $('#pinDots');
         if (dotsWrap) {
           dotsWrap.classList.remove('pin-dots-shake');
           void dotsWrap.offsetWidth;
           dotsWrap.classList.add('pin-dots-shake');
         }
-        showToast('PIN salah! Coba lagi atau gunakan Reset PIN.', true);
+        showToast(fails >= 5 ? '5× PIN salah! Coba lagi dalam 30 detik.' : 'PIN salah! Coba lagi atau gunakan Reset PIN.', true);
         pinBuffer = '';
         setTimeout(renderPinDots, 260);
       }
@@ -1481,7 +1505,7 @@
   function parseReceiptText(text) {
     const lines = String(text || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
     let amount = 0;
-    let date = new Date().toISOString().slice(0, 10);
+    let date = getLocalDateStr();
     let note = '';
 
     for (const l of lines.slice(0, 4)) {
@@ -1536,6 +1560,9 @@
     const chunks = String(rawText || '').split(/[\n,;]+/).map((c) => c.trim()).filter(Boolean);
     let total = 0;
     for (const chunk of chunks) {
+      // Abaikan baris ringkasan/hasil sisipan kalkulator agar tidak terhitung ganda
+      if (/^(?:total\s+hitung|grand\s+total|total|subtotal|sisa|hitung)\s*[:=\-]/i.test(chunk)) continue;
+      if (/^hitung\s+(?:rp|usd|sgd|myr|jpy|eur|\$|¥|€|rm|s\$)/i.test(chunk)) continue;
       total += extractAmountFromLine(chunk);
     }
     return total;

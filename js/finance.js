@@ -83,7 +83,10 @@
         return parseFloat(tokens[pos++]) || 0;
       }
       const result = parseExpr();
-      return Number.isFinite(result) ? Math.max(0, Math.round(result)) : 0;
+      if (!Number.isFinite(result)) return 0;
+      const curDec = (getCurrencyInfo() && getCurrencyInfo().decimals) || 0;
+      const factor = curDec > 0 ? Math.pow(10, curDec) : 1;
+      return Math.max(0, Math.round(result * factor) / factor);
     } catch (_) {
       return 0;
     }
@@ -180,11 +183,15 @@
   }
 
   function applyTransaction(state, tx) {
-    const amt = Math.max(0, Math.round(Number(tx.amount) || 0));
+    const curDec = (getCurrencyInfo(state) && getCurrencyInfo(state).decimals) || 0;
+    const factor = curDec > 0 ? Math.pow(10, curDec) : 1;
+    const amt = Math.max(0, Math.round((Number(tx.amount) || 0) * factor) / factor);
     if (amt <= 0) return false;
+    const _now = new Date();
+    const _localDate = `${_now.getFullYear()}-${String(_now.getMonth() + 1).padStart(2, '0')}-${String(_now.getDate()).padStart(2, '0')}`;
     const newTx = {
       id: tx.id || `tx_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      date: tx.date || new Date().toISOString().slice(0, 10),
+      date: tx.date || _localDate,
       createdAt: tx.createdAt || Date.now(),
       type: tx.type,
       categoryId: tx.categoryId || '',

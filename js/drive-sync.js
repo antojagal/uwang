@@ -419,6 +419,7 @@
     });
     window.addEventListener('online', () => {
       if (currentUser && accessStatus === 'approved') {
+        hasPulledOnce = false;
         syncWithDrive(window.Uwang.AppState, true);
       }
     });
@@ -439,9 +440,13 @@
           const localTs = (typeof state.updatedAt === 'number') ? state.updatedAt : 0;
           if (remoteTs > localTs || (localTs === 0 && remoteTs >= 0)) {
             const pulled = await applyRemoteState(remoteState, 'Data Cloud dipulihkan!');
-            if (pulled) return 'pulled';
+            if (pulled) {
+              await saveDailySnapshot(JSON.parse(JSON.stringify(window.Uwang.AppState || remoteState)));
+              return 'pulled';
+            }
           }
           if (remoteTs === localTs && localTs > 0) {
+            await saveDailySnapshot(JSON.parse(JSON.stringify(window.Uwang.AppState || state)));
             onStatusChange('connected', 'Cloud Terhubung');
             return 'connected';
           }
