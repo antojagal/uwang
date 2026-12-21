@@ -413,7 +413,7 @@ html, body {
 /* Floating Bottom Navigation (Mobile < 640px Thumb-Zone) */
 .mobile-floating-nav {
   position: fixed;
-  bottom: 12px;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
   left: 50%;
   transform: translateX(-50%);
   width: calc(100% - 24px);
